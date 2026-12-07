@@ -959,7 +959,7 @@ def analysis_view(analysis: dict, lang: str, source_label: str) -> None:
 
 # --- Phase 3: accounts + saved projects --------------------------------------
 
-PHASE = "Phase 3 · v2.2"
+PHASE = "Phase 3 · v2.3"
 COOKIE_NAME = "adc_session"
 
 T3 = {

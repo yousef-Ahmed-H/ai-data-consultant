@@ -128,6 +128,11 @@ check("legacy project is now visible", any(p.id == "prj_legacy_1" for p in servi
 check("legacy project is not visible to another company",
       not any(p.id == "prj_legacy_1" for p in service.my_projects(other)))
 
+print("== default company on sign-in")
+back = service.restore(member.token)
+check("a member lands in the company he owns, not the one he joined",
+      back.org_id == member.orgs[0].id and back.role in (orgs.OWNER, orgs.ADMIN), back.role)
+
 print("== company rename")
 check("owner renamed the company", service.rename_org(owner, "متجر الأصل الجديد"))
 check("new name is on the session", owner.org_name == "متجر الأصل الجديد", owner.org_name)

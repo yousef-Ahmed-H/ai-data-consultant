@@ -147,6 +147,7 @@ ai-data-consultant/
 │   ├── scenario.py         محاكي السيناريوهات
 │   ├── export.py           تصدير Excel و PDF
 │   ├── llm.py              صياغة اختيارية بالذكاء الاصطناعي (مقفولة)
+│   ├── orgs.py             الشركات والأعضاء والأدوار
 │   ├── db.py               قاعدة البيانات (SQLite محليًا، Postgres لو فيه DATABASE_URL) والجداول
 │   ├── auth.py             الحسابات والجلسات (PBKDF2)
 │   ├── projects.py         حفظ وفتح ومسح المشاريع

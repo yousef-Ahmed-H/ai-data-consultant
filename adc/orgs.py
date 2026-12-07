@@ -123,7 +123,8 @@ def for_user(user_id: str) -> list[Org]:
             "SELECT o.id, o.name, o.created_at, m.role,"
             " (SELECT COUNT(*) FROM memberships mm WHERE mm.org_id = o.id) AS members"
             " FROM memberships m JOIN organizations o ON o.id = m.org_id"
-            " WHERE m.user_id = ? ORDER BY o.created_at ASC",
+            " WHERE m.user_id = ? ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END,"
+            " o.created_at ASC",
             (user_id,),
         ).fetchall()
     finally:
