@@ -694,17 +694,17 @@ def quality_tab(analysis: dict, lang: str) -> None:
         st.dataframe(pd.DataFrame(log_rows), width="stretch", hide_index=True, height=min(420, 40 + 35 * len(log_rows)))
 
     section(T["columns_profile"])
-    st.markdown(f"<div class='meta'>{html.escape(T['col_profile_note'])}</div>", unsafe_allow_html=True)
     st.dataframe(profile.column_profile(analysis["frame"], lang), width="stretch", hide_index=True,
                  height=min(460, 40 + 35 * len(analysis["frame"].columns)))
+    st.markdown(f"<div class='meta'>{html.escape(T['col_profile_note'])}</div>", unsafe_allow_html=True)
 
 
 def data_tab(analysis: dict, lang: str) -> None:
     T = TEXTS[lang]
     frame = analysis["frame"]
     section(T["data_title"])
-    st.markdown(f"<div class='meta'>{html.escape(T['data_hint'])}</div>", unsafe_allow_html=True)
     st.dataframe(frame.head(200), width="stretch", height=460)
+    st.markdown(f"<div class='meta'>{html.escape(T['data_hint'])}</div>", unsafe_allow_html=True)
     st.download_button(
         T["download_clean"],
         data=frame.to_csv(index=False).encode("utf-8-sig"),
@@ -744,10 +744,11 @@ def export_tab(analysis: dict, lang: str) -> None:
     pdf_size = len(st.session_state["pdf"]) / 1024
     csv_size = len(frame.to_csv(index=False).encode("utf-8-sig")) / 1024
 
+    unit = "كيلوبايت" if lang == "ar" else "KB"
     cards = [
-        ("📄", T["download_pdf"], T["pdf_what"], f"{pdf_size:,.0f} KB"),
-        ("📊", T["download_excel"], T["excel_what"], f"{excel_size:,.0f} KB"),
-        ("🗂️", T["download_clean"], T["csv_what"], f"{csv_size:,.0f} KB"),
+        ("📄", T["download_pdf"], T["pdf_what"], f"{pdf_size:,.0f} {unit}"),
+        ("📊", T["download_excel"], T["excel_what"], f"{excel_size:,.0f} {unit}"),
+        ("🗂️", T["download_clean"], T["csv_what"], f"{csv_size:,.0f} {unit}"),
     ]
     columns = st.columns(3)
     for column, (icon, title, detail, size) in zip(columns, cards):
@@ -996,7 +997,7 @@ def analysis_view(analysis: dict, lang: str, source_label: str) -> None:
 
 # --- Phase 3: accounts + saved projects --------------------------------------
 
-PHASE = "Phase 3 · v2.9"
+PHASE = "Phase 3 · v2.10"
 COOKIE_NAME = "adc_session"
 
 T3 = {
