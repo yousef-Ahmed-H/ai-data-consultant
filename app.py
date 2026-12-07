@@ -50,7 +50,7 @@ st.set_page_config(
     page_title="AI Data Consultant",
     page_icon="📊",
     layout="wide",
-    initial_sidebar_state="expanded",
+    initial_sidebar_state="auto",
 )
 
 TEXTS = {
@@ -959,7 +959,7 @@ def analysis_view(analysis: dict, lang: str, source_label: str) -> None:
 
 # --- Phase 3: accounts + saved projects --------------------------------------
 
-PHASE = "Phase 3 · v2.4"
+PHASE = "Phase 3 · v2.5"
 COOKIE_NAME = "adc_session"
 
 T3 = {
