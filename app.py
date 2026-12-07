@@ -264,7 +264,13 @@ html, body, [data-testid="stAppViewContainer"], [data-testid="stSidebar"] {
 }
 [data-testid="stMarkdownContainer"] { text-align: %(align)s; }
 [data-testid="stMarkdownContainer"] p { line-height: 1.85; }
-section[data-testid="stSidebar"] { background: #FFFFFF; border-inline-start: 1px solid #E5E7EB; }
+section[data-testid="stSidebar"] { background: #FFFFFF; border-inline-start: 1px solid #E5E7EB; overflow: hidden; }
+[data-testid="stSidebarContent"] { overflow-y: auto; overflow-x: hidden; }
+@media (max-width: 640px) {
+  [data-testid="stTabs"] [data-baseweb="tab-list"] { gap: 0; }
+  [data-testid="stTabs"] [data-baseweb="tab"] { padding: 6px 7px; font-size: 12px; }
+  [data-testid="stTabs"] [data-baseweb="tab"] p { font-size: 12px; }
+}
 section[data-testid="stSidebar"] .block-container { padding-top: 1.4rem; }
 h1, h2, h3, h4 { font-family: inherit; letter-spacing: 0; }
 .hero {
@@ -959,7 +965,7 @@ def analysis_view(analysis: dict, lang: str, source_label: str) -> None:
 
 # --- Phase 3: accounts + saved projects --------------------------------------
 
-PHASE = "Phase 3 · v2.5"
+PHASE = "Phase 3 · v2.6"
 COOKIE_NAME = "adc_session"
 
 T3 = {
