@@ -74,18 +74,18 @@ def _row_to_project(row) -> Project:
     )
 
 
-def count_for(user_id: str) -> int:
-    if not db.available():
+def count_for(org_id: str) -> int:
+    if not db.available() or not org_id:
         return 0
     conn = db.connect()
     try:
-        return int(conn.execute("SELECT COUNT(*) FROM projects WHERE user_id = ?", (user_id,)).fetchone()[0])
+        return int(conn.execute("SELECT COUNT(*) FROM projects WHERE org_id = ?", (org_id,)).fetchone()[0])
     finally:
         conn.close()
 
 
-def save(user_id: str, name: str, raw: bytes, filename: str, sheet: str | None, meta: dict | None = None,
-         lang: str = "ar") -> Project:
+def save(org_id: str, user_id: str, name: str, raw: bytes, filename: str, sheet: str | None,
+         meta: dict | None = None, lang: str = "ar") -> Project:
     if not db.available():
         raise ProjectError("storage_down", lang)
     if not raw:
@@ -95,18 +95,20 @@ def save(user_id: str, name: str, raw: bytes, filename: str, sheet: str | None, 
     clean_name = (name or "").strip()[:MAX_NAME] or (filename or "").strip()[:MAX_NAME]
     if not clean_name:
         raise ProjectError("no_name", lang)
-    if count_for(user_id) >= FREE_MAX_PROJECTS:
+    if count_for(org_id) >= FREE_MAX_PROJECTS:
         raise ProjectError("limit", lang)
 
-    project_id = "prj_" + db.now().replace("-", "").replace(":", "") + "_" + str(count_for(user_id))
+    project_id = "prj_" + db.now().replace("-", "").replace(":", "") + "_" + str(count_for(org_id))
     packed = zlib.compress(raw, 6)
     conn = db.connect()
     try:
         conn.execute(
-            "INSERT INTO projects (id, user_id, name, filename, sheet, meta, payload, created_at) VALUES (?,?,?,?,?,?,?,?)",
+            "INSERT INTO projects (id, user_id, org_id, name, filename, sheet, meta, payload, created_at)"
+            " VALUES (?,?,?,?,?,?,?,?,?)",
             (
                 project_id,
                 user_id,
+                org_id,
                 clean_name,
                 filename or "",
                 sheet,
@@ -126,27 +128,27 @@ def save(user_id: str, name: str, raw: bytes, filename: str, sheet: str | None, 
     return _row_to_project(row)
 
 
-def list_for(user_id: str, limit: int = 100) -> list[Project]:
-    if not db.available():
+def list_for(org_id: str, limit: int = 100) -> list[Project]:
+    if not db.available() or not org_id:
         return []
     conn = db.connect()
     try:
         rows = conn.execute(
-            "SELECT * FROM projects WHERE user_id = ? ORDER BY created_at DESC LIMIT ?",
-            (user_id, limit),
+            "SELECT * FROM projects WHERE org_id = ? ORDER BY created_at DESC LIMIT ?",
+            (org_id, limit),
         ).fetchall()
     finally:
         conn.close()
     return [_row_to_project(row) for row in rows]
 
 
-def open_payload(user_id: str, project_id: str, lang: str = "ar") -> tuple[Project, bytes]:
+def open_payload(org_id: str, project_id: str, lang: str = "ar") -> tuple[Project, bytes]:
     if not db.available():
         raise ProjectError("storage_down", lang)
     conn = db.connect()
     try:
         row = conn.execute(
-            "SELECT * FROM projects WHERE id = ? AND user_id = ?", (project_id, user_id)
+            "SELECT * FROM projects WHERE id = ? AND org_id = ?", (project_id, org_id)
         ).fetchone()
     finally:
         conn.close()
@@ -156,12 +158,21 @@ def open_payload(user_id: str, project_id: str, lang: str = "ar") -> tuple[Proje
     return _row_to_project(row), raw
 
 
-def delete(user_id: str, project_id: str) -> bool:
-    if not db.available():
+def delete(org_id: str, project_id: str, user_id: str | None = None, privileged: bool = False) -> bool:
+    """الحذف جوه الشركة بس. العضو العادي بيحذف اللي هو حفظه، والأدمن بيحذف أي حاجة في شركته."""
+    if not db.available() or not org_id:
         return False
     conn = db.connect()
     try:
-        cur = conn.execute("DELETE FROM projects WHERE id = ? AND user_id = ?", (project_id, user_id))
+        if privileged or user_id is None:
+            cur = conn.execute(
+                "DELETE FROM projects WHERE id = ? AND org_id = ?", (project_id, org_id)
+            )
+        else:
+            cur = conn.execute(
+                "DELETE FROM projects WHERE id = ? AND org_id = ? AND user_id = ?",
+                (project_id, org_id, user_id),
+            )
         conn.execute(
             "INSERT INTO events (user_id, kind, detail, created_at) VALUES (?,?,?,?)",
             (user_id, "project_deleted", project_id, db.now()),

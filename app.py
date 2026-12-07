@@ -39,7 +39,7 @@ from adc import (
     scenario as scenario_mod,
     summary as summary_mod,
 )
-from adc import service
+from adc import orgs, service
 from adc.textutil import human_money, human_number, human_pct
 
 APP_DIR = Path(__file__).resolve().parent
@@ -959,7 +959,7 @@ def analysis_view(analysis: dict, lang: str, source_label: str) -> None:
 
 # --- Phase 3: accounts + saved projects --------------------------------------
 
-PHASE = "Phase 3 · v2.1"
+PHASE = "Phase 3 · v2.2"
 COOKIE_NAME = "adc_session"
 
 T3 = {
@@ -988,6 +988,30 @@ T3 = {
         "rows": "صف",
         "score": "جودة",
         "free_plan": "25 مشروع في الخطة المجانية",
+        "company": "الشركة",
+        "companies": "شركاتك",
+        "company_hint": "الشغل بيتحفظ على الشركة، وكل الشركات معزولة عن بعض.",
+        "members": "الأعضاء",
+        "add_member": "ضيف عضو",
+        "member_email": "إيميل العضو",
+        "add_btn": "ضيف",
+        "remove_member": "شيل",
+        "make_admin": "خليه أدمن",
+        "make_member": "خليه عضو",
+        "enter_company": "ادخل",
+        "new_company": "شركة جديدة",
+        "company_name": "اسم الشركة",
+        "create_company": "اعمل الشركة",
+        "rename_company": "غيّر الاسم",
+        "member_added": "العضو اتضاف للشركة.",
+        "member_removed": "العضو اتشال من الشركة.",
+        "company_created": "الشركة اتعملت.",
+        "company_renamed": "اسم الشركة اتغير.",
+        "role_owner": "صاحب الحساب",
+        "role_admin": "أدمن",
+        "role_member": "عضو",
+        "only_admins": "إدارة الأعضاء والاسم للأدمن وصاحب الحساب بس.",
+        "members_count": "أعضاء",
         "storage_note": "الحسابات والمشاريع متخزنة في قاعدة بيانات على السيرفر، وبتفضل موجودة بعد إعادة التشغيل ومن أي جهاز تدخل منه.",
     },
     "en": {
@@ -1015,7 +1039,31 @@ T3 = {
         "rows": "rows",
         "score": "quality",
         "free_plan": "Free plan: 25 projects",
-        "storage_note": "Accounts and projects live on the free server, which wipes on restart. For a copy you keep, download the file from the export tab.",
+        "company": "Company",
+        "companies": "Your companies",
+        "company_hint": "Work belongs to a company, and companies are walled off from each other.",
+        "members": "Members",
+        "add_member": "Add a member",
+        "member_email": "Member email",
+        "add_btn": "Add",
+        "remove_member": "Remove",
+        "make_admin": "Make admin",
+        "make_member": "Make member",
+        "enter_company": "Enter",
+        "new_company": "New company",
+        "company_name": "Company name",
+        "create_company": "Create company",
+        "rename_company": "Rename",
+        "member_added": "Member added to the company.",
+        "member_removed": "Member removed from the company.",
+        "company_created": "Company created.",
+        "company_renamed": "Company renamed.",
+        "role_owner": "Owner",
+        "role_admin": "Admin",
+        "role_member": "Member",
+        "only_admins": "Only an admin or the owner can manage members and the name.",
+        "members_count": "members",
+        "storage_note": "Accounts and projects live in a database on the server and stay there after a restart, from any device you sign in on.",
     },
 }
 
@@ -1112,9 +1160,17 @@ def account_block(lang: str) -> None:
             f"<div class='meta'>{html.escape(session.user.email)} · {html.escape(T['free_plan'])}</div>",
             unsafe_allow_html=True,
         )
+        role_label = T.get("role_" + (session.role or "member"), session.role or "")
+        st.markdown(
+            f"<div class='meta'>🏢 {html.escape(session.org_name or '')} · {html.escape(role_label)}</div>",
+            unsafe_allow_html=True,
+        )
         count = service.project_count(session)
         if st.button(f"📁 {T['projects']} ({count})", width="stretch", key="sb_projects"):
             st.session_state["view"] = "projects"
+            st.rerun()
+        if st.button(f"🏢 {T['company']}", width="stretch", key="sb_company"):
+            st.session_state["view"] = "company"
             st.rerun()
         if st.button(T["logout"], width="stretch", key="sb_logout"):
             end_session()
@@ -1181,6 +1237,123 @@ def save_row(analysis: dict, lang: str, source_label: str) -> None:
                 st.success(f"{T['saved']} ({project.name})")
 
 
+def company_view(lang: str) -> None:
+    """لوحة الشركة: الأعضاء والأدوار، وإضافة عضو، واسم الشركة، والتنقل بين الشركات."""
+    T = T3[lang]
+    session = current_session()
+    if not session.signed_in:
+        st.session_state.pop("view", None)
+        st.rerun()
+        return
+    top = st.columns([4, 1])
+    with top[0]:
+        role_label = T.get("role_" + (session.role or "member"), session.role or "")
+        st.markdown(
+            f"<div style='font-size:26px;font-weight:700;color:#0F172A;margin-bottom:2px'>🏢 "
+            f"{html.escape(session.org_name or '')}</div>"
+            f"<div class='meta'>{html.escape(role_label)} · {html.escape(session.user.email)}</div>",
+            unsafe_allow_html=True,
+        )
+    with top[1]:
+        st.markdown("<div style='height:8px'></div>", unsafe_allow_html=True)
+        if st.button(T["back"], width="stretch", key="cmp_back"):
+            st.session_state.pop("view", None)
+            st.rerun()
+
+    st.caption(T["company_hint"])
+    st.markdown("---")
+    st.markdown(f"#### {T['members']}")
+
+    manage = service.can_manage(session)
+    for member in service.org_members(session):
+        row = st.columns([4, 2, 2, 1])
+        row[0].markdown(
+            f"**{html.escape(member.name or member.email)}**  \n"
+            f"<span class='meta'>{html.escape(member.email)}</span>",
+            unsafe_allow_html=True,
+        )
+        row[1].markdown(T.get("role_" + member.role, member.role))
+        if manage and member.role != orgs.OWNER and member.user_id != session.user.id:
+            promote = member.role == orgs.MEMBER
+            if row[2].button(T["make_admin"] if promote else T["make_member"],
+                             key=f"role_{member.user_id}", width="stretch"):
+                try:
+                    service.set_member_role(session, member.user_id,
+                                            orgs.ADMIN if promote else orgs.MEMBER, lang)
+                except service.OrgError as error:
+                    st.error(error.message)
+                else:
+                    st.rerun()
+            if row[3].button(T["remove_member"], key=f"rm_{member.user_id}", width="stretch"):
+                try:
+                    service.remove_member(session, member.user_id, lang)
+                except service.OrgError as error:
+                    st.error(error.message)
+                else:
+                    st.success(T["member_removed"])
+                    st.rerun()
+
+    if manage:
+        with st.form("add_member_form", clear_on_submit=True):
+            email = st.text_input(T["member_email"], key="add_member_email")
+            if st.form_submit_button(T["add_btn"], type="primary"):
+                try:
+                    service.add_member(session, email, orgs.MEMBER, lang)
+                except service.OrgError as error:
+                    st.error(error.message)
+                else:
+                    st.success(T["member_added"])
+                    st.rerun()
+    else:
+        st.caption(T["only_admins"])
+
+    st.markdown("---")
+    left, right = st.columns(2)
+    with left:
+        st.markdown(f"**{T['rename_company']}**")
+        if manage:
+            with st.form("rename_org_form"):
+                new_name = st.text_input(T["company_name"], value=session.org_name or "", key="rename_org_input")
+                if st.form_submit_button(T["rename_company"]):
+                    try:
+                        service.rename_org(session, new_name, lang)
+                    except service.OrgError as error:
+                        st.error(error.message)
+                    else:
+                        store_session(session)
+                        st.success(T["company_renamed"])
+                        st.rerun()
+    with right:
+        st.markdown(f"**{T['new_company']}**")
+        with st.form("create_org_form", clear_on_submit=True):
+            created_name = st.text_input(T["company_name"], key="create_org_input")
+            if st.form_submit_button(T["create_company"]):
+                try:
+                    service.create_org(session, created_name, lang)
+                except service.OrgError as error:
+                    st.error(error.message)
+                else:
+                    store_session(session)
+                    st.success(T["company_created"])
+                    st.rerun()
+
+    st.markdown("---")
+    st.markdown(f"#### {T['companies']}")
+    for org in service.my_orgs(session):
+        row = st.columns([4, 2, 1])
+        active = org.id == session.org_id
+        row[0].markdown(f"**{html.escape(org.name)}**" + (" ✅" if active else ""))
+        row[1].markdown(f"{org.members} {T['members_count']} · {T.get('role_' + org.role, org.role)}")
+        if not active and row[2].button(T["enter_company"], key=f"switch_{org.id}", width="stretch"):
+            try:
+                service.switch_org(session, org.id, lang)
+            except service.OrgError as error:
+                st.error(error.message)
+            else:
+                store_session(session)
+                st.rerun()
+
+
 def projects_view(lang: str) -> None:
     T = T3[lang]
     session = current_session()
@@ -1188,7 +1361,7 @@ def projects_view(lang: str) -> None:
     with top[0]:
         st.markdown(
             f"<div style='font-size:26px;font-weight:700;color:#0F172A;margin-bottom:2px'>📁 {html.escape(T['projects'])}</div>"
-            f"<div class='meta'>{html.escape(session.user.name)} · {html.escape(session.user.email)}</div>",
+            f"<div class='meta'>🏢 {html.escape(session.org_name or '')} · {html.escape(session.user.email)}</div>",
             unsafe_allow_html=True,
         )
     with top[1]:
@@ -1256,6 +1429,10 @@ def main() -> None:
 
     if st.session_state.get("view") == "projects":
         projects_view(lang)
+        return
+
+    if st.session_state.get("view") == "company":
+        company_view(lang)
         return
 
     pending = st.session_state.get("pending")

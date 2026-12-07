@@ -33,6 +33,19 @@ CREATE TABLE IF NOT EXISTS sessions (
     created_at  TEXT NOT NULL,
     expires_at  TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS organizations (
+    id          TEXT PRIMARY KEY,
+    name        TEXT NOT NULL,
+    created_at  TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS memberships (
+    org_id      TEXT NOT NULL,
+    user_id     TEXT NOT NULL,
+    role        TEXT NOT NULL DEFAULT 'member',
+    created_at  TEXT NOT NULL,
+    PRIMARY KEY (org_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_memberships_user ON memberships(user_id);
 CREATE TABLE IF NOT EXISTS projects (
     id          TEXT PRIMARY KEY,
     user_id     TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -40,6 +53,7 @@ CREATE TABLE IF NOT EXISTS projects (
     filename    TEXT NOT NULL,
     sheet       TEXT,
     meta        TEXT NOT NULL DEFAULT '{}',
+    org_id      TEXT,
     payload     BLOB NOT NULL,
     created_at  TEXT NOT NULL
 );
@@ -69,6 +83,19 @@ CREATE TABLE IF NOT EXISTS sessions (
     created_at  TEXT NOT NULL,
     expires_at  TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS organizations (
+    id          TEXT PRIMARY KEY,
+    name        TEXT NOT NULL,
+    created_at  TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS memberships (
+    org_id      TEXT NOT NULL,
+    user_id     TEXT NOT NULL,
+    role        TEXT NOT NULL DEFAULT 'member',
+    created_at  TEXT NOT NULL,
+    PRIMARY KEY (org_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_memberships_user ON memberships(user_id);
 CREATE TABLE IF NOT EXISTS projects (
     id          TEXT PRIMARY KEY,
     user_id     TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -76,6 +103,7 @@ CREATE TABLE IF NOT EXISTS projects (
     filename    TEXT NOT NULL,
     sheet       TEXT,
     meta        TEXT NOT NULL DEFAULT '{}',
+    org_id      TEXT,
     payload     BYTEA NOT NULL,
     created_at  TEXT NOT NULL
 );
@@ -203,6 +231,23 @@ class _PgConnection:
         self._conn.close()
 
 
+def _migrate(conn, postgres: bool) -> None:
+    """ترقية قاعدة قديمة: عمود org_id في المشاريع (الشركات اتضافت بعد أول نسخة)."""
+    try:
+        if postgres:
+            rows = conn.execute(
+                "SELECT column_name FROM information_schema.columns WHERE table_name = 'projects'"
+            ).fetchall()
+            columns = [row[0] for row in rows]
+        else:
+            columns = [row[1] for row in conn.execute("PRAGMA table_info(projects)").fetchall()]
+        if "org_id" not in columns:
+            conn.execute("ALTER TABLE projects ADD COLUMN org_id TEXT")
+            conn.commit()
+    except Exception:
+        pass
+
+
 def init() -> str | None:
     """ينشئ الجداول لو مش موجودة. بيرجع رسالة الخطأ أو None لو تمام."""
     global _ready, _error
@@ -217,6 +262,7 @@ def init() -> str | None:
                 conn = _PgConnection(url)
                 try:
                     conn.executescript(_POSTGRES_SCHEMA)
+                    _migrate(conn, postgres=True)
                     conn.execute("SELECT 1 FROM users LIMIT 1")
                     conn.commit()
                 finally:
@@ -228,6 +274,7 @@ def init() -> str | None:
                 try:
                     conn.execute("PRAGMA journal_mode=WAL")
                     conn.executescript(_SQLITE_SCHEMA)
+                    _migrate(conn, postgres=False)
                     conn.commit()
                 finally:
                     conn.close()
