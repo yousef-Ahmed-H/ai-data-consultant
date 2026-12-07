@@ -139,6 +139,9 @@ repeat = [r for r in rfm.rows if r["key"] == "repeat"][0]["value"]
 check("repeat share is 2 of 3", repeat.startswith("66.7"), repeat)
 risk = [r for r in rfm.rows if r["key"] == "risk"][0]["value"]
 check("revenue at risk is B's 300", "300" in risk, risk)
+check("plugin rows carry the card keys",
+      all({"label", "value", "delta", "hint"} <= set(r) for r in rfm.rows),
+      str([sorted(r) for r in rfm.rows]))
 missing = plugins.run_all(plugin_frame, {"customer": "العميل"}, "ar")
 check("plugin says what column it needs", "date" in missing[0].skipped, missing[0].skipped)
 empty = plugins.run_all(plugin_frame.head(0), plugin_roles, "ar")

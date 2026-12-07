@@ -81,18 +81,21 @@ def run(frame: pd.DataFrame, roles: dict, lang: str = "ar") -> PluginResult:
     rows = [
         {
             "key": "customers",
+            "delta": None,
             "label": "العملاء" if ar else "Customers",
             "value": human_number(total_customers, lang),
             "hint": "عدد العملاء المختلفين في الملف" if ar else "Distinct customers in the file",
         },
         {
             "key": "repeat",
+            "delta": None,
             "label": "نسبة المتكررين" if ar else "Repeat share",
             "value": human_pct(repeat_share),
             "hint": "اللي اشتروا أكتر من مرة" if ar else "More than one order",
         },
         {
             "key": "risk",
+            "delta": None,
             "label": "إيراد في خطر" if ar else "Revenue at risk",
             "value": human_money(risk_revenue, lang),
             "hint": (f"{human_pct(risk_share)} من الإيراد، آخر طلب من أكتر من شهرين" if ar
@@ -100,6 +103,7 @@ def run(frame: pd.DataFrame, roles: dict, lang: str = "ar") -> PluginResult:
         },
         {
             "key": "champions",
+            "delta": None,
             "label": "أبطال" if ar else "Champions",
             "value": human_number(int((grouped["segment"] == "champion").sum()), lang),
             "hint": ("آخر طلب في 30 يوم و3 طلبات أو أكتر" if ar else "Ordered in 30 days, 3+ orders"),

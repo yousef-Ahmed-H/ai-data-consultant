@@ -375,11 +375,12 @@ def kpi_grid(rows: list[dict], limit: int = 8) -> None:
     cards = []
     for row in rows:
         chip = ""
-        if row["delta"] is not None:
-            direction = "up" if row["delta"] >= 0 else "down"
-            arrow = "▲" if row["delta"] >= 0 else "▼"
-            chip = f'<span class="delta {direction}">{arrow} {abs(row["delta"]):.1f}%</span>'
-        num_class = " long" if len(row["value"]) > 16 else ""
+        delta = row.get("delta")
+        if delta is not None:
+            direction = "up" if delta >= 0 else "down"
+            arrow = "▲" if delta >= 0 else "▼"
+            chip = f'<span class="delta {direction}">{arrow} {abs(delta):.1f}%</span>'
+        num_class = " long" if len(str(row.get("value", ""))) > 16 else ""
         cards.append(
             f'<div class="kpi"><div class="kpi-label">{html.escape(row["label"])}</div>'
             f'<div class="kpi-value"><span class="kpi-num{num_class}">{html.escape(row["value"])}</span> {chip}</div>'
@@ -1024,7 +1025,7 @@ def plugins_tab(analysis: dict, lang: str) -> None:
 
 # --- Phase 3: accounts + saved projects --------------------------------------
 
-PHASE = "Phase 3 · v2.12"
+PHASE = "Phase 3 · v2.13"
 COOKIE_NAME = "adc_session"
 
 T3 = {
