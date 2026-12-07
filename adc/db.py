@@ -192,6 +192,9 @@ class _PgConnection:
     def __init__(self, url: str) -> None:
         import ssl
 
+        self._url = url
+        self._cached = False
+
         import pg8000.dbapi as pg
 
         parts = urlparse(url)
@@ -214,9 +217,18 @@ class _PgConnection:
         )
 
     def execute(self, sql: str, params=()):
-        cursor = self._conn.cursor()
-        cursor.execute(sql.replace("?", "%s"), tuple(params or ()))
-        return _PgCursor(cursor)
+        try:
+            cursor = self._conn.cursor()
+            cursor.execute(sql.replace("?", "%s"), tuple(params or ()))
+            return _PgCursor(cursor)
+        except Exception:
+            if not self._cached:
+                raise
+            # الاتصال المشترك وقع: نعمل واحد جديد ونجرب تاني
+            self._conn = _new_pg(self._url)._conn
+            cursor = self._conn.cursor()
+            cursor.execute(sql.replace("?", "%s"), tuple(params or ()))
+            return _PgCursor(cursor)
 
     def executescript(self, script: str) -> None:
         cursor = self._conn.cursor()
@@ -228,7 +240,34 @@ class _PgConnection:
         self._conn.commit()
 
     def close(self) -> None:
+        if self._cached:  # اتصال مشترك: منقفلوش، بس نثبّت الشغل
+            try:
+                self._conn.commit()
+            except Exception:
+                pass
+            return
         self._conn.close()
+
+
+_local = threading.local()
+
+
+def _new_pg(url: str) -> "_PgConnection":
+    return _PgConnection(url)
+
+
+def _cached_pg(url: str) -> "_PgConnection":
+    """اتصال واحد لكل ثريد: فتح اتصال TLS جديد لكل عملية كان بياخد ثواني."""
+    cache = getattr(_local, "conns", None)
+    if cache is None:
+        cache = {}
+        _local.conns = cache
+    conn = cache.get(url)
+    if conn is None:
+        conn = _new_pg(url)
+        conn._cached = True
+        cache[url] = conn
+    return conn
 
 
 def _migrate(conn, postgres: bool) -> None:
@@ -300,7 +339,7 @@ def connect():
         raise RuntimeError(error)
     url = database_url()
     if url:
-        return _PgConnection(url)
+        return _cached_pg(url)
     conn = sqlite3.connect(db_file(), timeout=10)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys=ON")
