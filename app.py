@@ -304,6 +304,7 @@ h1, h2, h3, h4 { font-family: inherit; letter-spacing: 0; }
 .hero h1 { color: #FFFFFF; font-size: 32px; margin: 8px 0 10px; font-weight: 700; }
 .hero p { color: #D1FAE5; font-size: 15px; margin: 0; line-height: 1.9; max-width: 720px; }
 .hero .note { margin-top: 14px; font-size: 12.5px; color: #A7F3D0; background: rgba(255,255,255,0.10); padding: 7px 12px; border-radius: 8px; display: inline-block; }
+.tgap { height: 26px; }
 .feature { background: #FFFFFF; border: 1px solid #E5E7EB; border-radius: 16px; padding: 16px 18px; height: 100%%; }
 .feature .n {
   width: 28px; height: 28px; border-radius: 9px; background: #F0FDFA; color: #0F766E;
@@ -694,6 +695,7 @@ def quality_tab(analysis: dict, lang: str) -> None:
         st.dataframe(pd.DataFrame(log_rows), width="stretch", hide_index=True, height=min(420, 40 + 35 * len(log_rows)))
 
     section(T["columns_profile"])
+    st.markdown("<div class='tgap'></div>", unsafe_allow_html=True)
     st.dataframe(profile.column_profile(analysis["frame"], lang), width="stretch", hide_index=True,
                  height=min(460, 40 + 35 * len(analysis["frame"].columns)))
     st.markdown(f"<div class='meta'>{html.escape(T['col_profile_note'])}</div>", unsafe_allow_html=True)
@@ -703,6 +705,7 @@ def data_tab(analysis: dict, lang: str) -> None:
     T = TEXTS[lang]
     frame = analysis["frame"]
     section(T["data_title"])
+    st.markdown("<div class='tgap'></div>", unsafe_allow_html=True)
     st.dataframe(frame.head(200), width="stretch", height=460)
     st.markdown(f"<div class='meta'>{html.escape(T['data_hint'])}</div>", unsafe_allow_html=True)
     st.download_button(
@@ -997,7 +1000,7 @@ def analysis_view(analysis: dict, lang: str, source_label: str) -> None:
 
 # --- Phase 3: accounts + saved projects --------------------------------------
 
-PHASE = "Phase 3 · v2.10"
+PHASE = "Phase 3 · v2.11"
 COOKIE_NAME = "adc_session"
 
 T3 = {
