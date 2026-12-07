@@ -152,7 +152,7 @@ def open_payload(user_id: str, project_id: str, lang: str = "ar") -> tuple[Proje
         conn.close()
     if row is None:
         raise ProjectError("missing", lang)
-    raw = zlib.decompress(row["payload"])
+    raw = zlib.decompress(bytes(row["payload"]))
     return _row_to_project(row), raw
 
 

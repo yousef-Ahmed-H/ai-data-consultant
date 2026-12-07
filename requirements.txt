@@ -9,3 +9,4 @@ arabic-reshaper==3.1.0
 python-bidi==0.6.12
 matplotlib==3.10.9
 streamlit-cookies-controller==0.0.4
+pg8000==1.31.8
