@@ -13,7 +13,9 @@ sys.path.insert(0, str(ROOT))
 
 os.environ["ADC_DATA_DIR"] = tempfile.mkdtemp(prefix="adc-test-")
 
-from adc import auth, db, ingest, projects, service  # noqa: E402
+import pandas as pd  # noqa: E402
+
+from adc import auth, db, ingest, plugins, projects, service  # noqa: E402
 
 passed = 0
 failed: list[str] = []
@@ -110,6 +112,37 @@ check("saving uses the same cap", projects.MAX_PAYLOAD_BYTES == ingest.MAX_UPLOA
       str(projects.MAX_PAYLOAD_BYTES))
 small_frame, _ = ingest.read_table("date,amount\n2026-01-01,100\n2026-01-02,200\n".encode(), "small.csv")
 check("file under the cap still reads", len(small_frame) == 2, str(len(small_frame)))
+
+print("== plugins")
+# customer A: 3 orders, last one at the end of the file -> champion
+# customer B: 1 order long ago -> lapsed
+# customer C: 2 orders inside the last 60 days -> loyal
+today = pd.Timestamp("2026-12-01")
+orders = [
+    ("A", today - pd.Timedelta(days=1), 100.0),
+    ("A", today - pd.Timedelta(days=20), 100.0),
+    ("A", today - pd.Timedelta(days=40), 100.0),
+    ("B", today - pd.Timedelta(days=200), 300.0),
+    ("C", today - pd.Timedelta(days=10), 200.0),
+    ("C", today - pd.Timedelta(days=45), 200.0),
+]
+plugin_frame = pd.DataFrame(orders, columns=["العميل", "التاريخ", "الإيراد"])
+plugin_roles = {"customer": "العميل", "date": "التاريخ", "revenue": "الإيراد"}
+results = plugins.run_all(plugin_frame, plugin_roles, "ar")
+check("installed plugin ran", len(results) == 1 and not results[0].skipped, str([r.skipped for r in results]))
+rfm = results[0]
+segments = dict(zip(rfm.table.iloc[:, 0].tolist(), rfm.table.iloc[:, 1].tolist()))
+check("champion counted", segments.get("أبطال") == 1, str(segments))
+check("loyal counted", segments.get("مخلصين") == 1, str(segments))
+check("lapsed counted", segments.get("راحوا") == 1, str(segments))
+repeat = [r for r in rfm.rows if r["key"] == "repeat"][0]["value"]
+check("repeat share is 2 of 3", repeat.startswith("66.7"), repeat)
+risk = [r for r in rfm.rows if r["key"] == "risk"][0]["value"]
+check("revenue at risk is B's 300", "300" in risk, risk)
+missing = plugins.run_all(plugin_frame, {"customer": "العميل"}, "ar")
+check("plugin says what column it needs", "date" in missing[0].skipped, missing[0].skipped)
+empty = plugins.run_all(plugin_frame.head(0), plugin_roles, "ar")
+check("empty frame is skipped, not crashed", empty[0].table is None, str(empty[0].skipped))
 
 print("== logout")
 service.logout(first.token)

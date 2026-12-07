@@ -39,7 +39,7 @@ from adc import (
     scenario as scenario_mod,
     summary as summary_mod,
 )
-from adc import orgs, service
+from adc import orgs, plugins, service
 from adc.textutil import human_money, human_number, human_pct
 
 APP_DIR = Path(__file__).resolve().parent
@@ -81,7 +81,7 @@ TEXTS = {
         "business": "نوع النشاط",
         "rows": "صف",
         "cols": "عمود",
-        "tabs": ["الملخص التنفيذي", "لوحة المؤشرات", "التوقعات", "التنبيهات والشذوذ", "السيناريوهات", "جودة البيانات", "البيانات", "التصدير"],
+        "tabs": ["الملخص التنفيذي", "لوحة المؤشرات", "التوقعات", "التنبيهات والشذوذ", "السيناريوهات", "جودة البيانات", "البيانات", "التصدير", "الإضافات"],
         "days": "يوم",
         "fc_title": "توقعات الإيراد",
         "fc_hint": "توقع للـ30 والـ90 يوم الجايين، بطريقة مكتوبة ومدى واضح — عشان تعرف توعد بإيه ومتوعدش بإيه.",
@@ -136,6 +136,7 @@ TEXTS = {
         "columns_profile": "ملف الأعمدة",
         "data_title": "البيانات بعد التنظيف",
         "data_hint": "أول 200 صف. الملف كامل في صفحة التصدير.",
+        "plugins_hint": "إضافات بتشتغل على نفس الملف وتطلّع نتيجة جاهزة. كل إضافة بتقول لو الملف ناقصه عمود تحتاجه.",
         "download_clean": "تحميل البيانات النظيفة (CSV)",
         "export_title": "التصدير",
         "export_hint": "التقرير ده هو اللي تبعته للعميل أو للمدير.",
@@ -179,7 +180,7 @@ TEXTS = {
         "business": "Business type",
         "rows": "rows",
         "cols": "columns",
-        "tabs": ["Executive summary", "Dashboard", "Forecast", "Alerts & anomalies", "Scenarios", "Data quality", "Data", "Export"],
+        "tabs": ["Executive summary", "Dashboard", "Forecast", "Alerts & anomalies", "Scenarios", "Data quality", "Data", "Export", "Plugins"],
         "days": "days",
         "fc_title": "Revenue forecast",
         "fc_hint": "A 30 and 90 day projection, with the method written down and the range it comes with.",
@@ -234,6 +235,7 @@ TEXTS = {
         "columns_profile": "Column profile",
         "data_title": "Cleaned data",
         "data_hint": "First 200 rows. The full file is on the export page.",
+        "plugins_hint": "Add-ons that work on the same file and return a finished answer. Each one says which column it needs if the file lacks it.",
         "download_clean": "Download cleaned data (CSV)",
         "export_title": "Export",
         "export_hint": "This is the file you send to a client or a manager.",
@@ -996,11 +998,33 @@ def analysis_view(analysis: dict, lang: str, source_label: str) -> None:
         data_tab(analysis, lang)
     with tabs[7]:
         export_tab(analysis, lang)
+    with tabs[8]:
+        plugins_tab(analysis, lang)
+
+
+def plugins_tab(analysis: dict, lang: str) -> None:
+    T = TEXTS[lang]
+    st.markdown(f"<div class='meta'>{html.escape(T['plugins_hint'])}</div>", unsafe_allow_html=True)
+    results = plugins.run_all(analysis["frame"], analysis["kpis"].roles, lang)
+    for result in results:
+        section(result.title)
+        if result.skipped:
+            st.markdown(f"<div class='meta'>{html.escape(result.skipped)}</div>", unsafe_allow_html=True)
+            continue
+        kpi_grid(result.rows, limit=4)
+        if result.note:
+            st.markdown(
+                f"<div class='meta' style='margin-top:10px'>{html.escape(result.note)}</div>",
+                unsafe_allow_html=True,
+            )
+        if result.table is not None and not result.table.empty:
+            st.markdown("<div class='tgap'></div>", unsafe_allow_html=True)
+            st.dataframe(result.table, width="stretch", hide_index=True)
 
 
 # --- Phase 3: accounts + saved projects --------------------------------------
 
-PHASE = "Phase 3 · v2.11"
+PHASE = "Phase 3 · v2.12"
 COOKIE_NAME = "adc_session"
 
 T3 = {
