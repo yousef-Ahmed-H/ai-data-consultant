@@ -59,6 +59,7 @@ TEXTS = {
         "app_kicker": "AI DATA CONSULTANT",
         "app_sub": "ارفع ملف الإكسل أو الـCSV، وخد تحليل كامل وملخص تنفيذي بالعربي — من غير أي إعداد.",
         "upload_label": "ارفع ملف البيانات (Excel أو CSV أو JSON)",
+        "upload_limit": "أقصى حجم للملف 10 ميجا. لو ملفك أكبر، قسّمه على أكتر من ملف.",
         "demo_btn": "جرّب على بيانات تجريبية",
         "demo_hint": "سنة كاملة من مبيعات متجر: 2,000 صف فيها مشاكل مقصودة، عشان تشوف التنظيف والتحليل شغالين.",
         "how_title": "إزاي بيشتغل",
@@ -156,6 +157,7 @@ TEXTS = {
         "app_kicker": "AI DATA CONSULTANT",
         "app_sub": "Upload an Excel or CSV file and get a full analysis with an executive summary. Zero configuration.",
         "upload_label": "Upload your data (Excel, CSV or JSON)",
+        "upload_limit": "Maximum file size is 10 MB. If yours is bigger, split it into smaller files.",
         "demo_btn": "Try the demo data",
         "demo_hint": "A full year of shop sales: 2,000 rows with deliberate problems, so you can watch the cleaning work.",
         "how_title": "How it works",
@@ -456,6 +458,7 @@ def empty_state(lang: str) -> None:
     left, right = st.columns([1.6, 1])
     with left:
         uploaded = st.file_uploader(T["upload_label"], type=["xlsx", "xlsm", "xls", "csv", "txt", "json"], key="uploader")
+        st.caption(T["upload_limit"])
     with right:
         st.markdown("<div style='height:14px'></div>", unsafe_allow_html=True)
         if st.button(T["demo_btn"], type="primary", width="stretch"):
@@ -965,7 +968,7 @@ def analysis_view(analysis: dict, lang: str, source_label: str) -> None:
 
 # --- Phase 3: accounts + saved projects --------------------------------------
 
-PHASE = "Phase 3 · v2.6"
+PHASE = "Phase 3 · v2.7"
 COOKIE_NAME = "adc_session"
 
 T3 = {

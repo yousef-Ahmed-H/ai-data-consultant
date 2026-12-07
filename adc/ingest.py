@@ -15,6 +15,23 @@ import pandas as pd
 ENCODINGS = ("utf-8-sig", "utf-8", "cp1256", "cp1252", "latin-1")
 DELIMITERS = (",", ";", "\t", "|")
 
+# Ceiling for an uploaded file, measured against the free hosting tier.
+#
+# The container gets about 1 GB of memory and Streamlit itself takes a few
+# hundred MB of it. Measured peak memory while reading a file with this code
+# (Python + pandas + openpyxl), on top of a 99 MB baseline:
+#
+#   9.5 MB Excel, 200k rows  -> +313 MB  (parse alone took 27 s)
+#   18.8 MB CSV, 200k rows   -> +310 MB
+#
+# Excel costs about 33 MB of memory per MB of file, so a 25 MB Excel is
+# roughly 800 MB on its own and takes the container down mid-parse. 10 MB is
+# the largest file that still leaves room for the app, so that is the cap for
+# every type. The 500k-row guard further down cannot protect against this: it
+# runs after the parse, and the parse is what runs out of memory.
+MAX_UPLOAD_MB = 10
+MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
+
 EXCEL_EXTENSIONS = (".xlsx", ".xlsm", ".xls")
 CSV_EXTENSIONS = (".csv", ".txt", ".tsv")
 JSON_EXTENSIONS = (".json",)
@@ -78,6 +95,10 @@ def list_sheets(raw: bytes, filename: str) -> list[str]:
 
 def read_table(raw: bytes, filename: str, sheet: str | None = None) -> tuple[pd.DataFrame, dict]:
     """Read a file into a DataFrame plus a small note about how it was read."""
+    if len(raw) > MAX_UPLOAD_BYTES:
+        raise ReadError(
+            f"الملف أكبر من {MAX_UPLOAD_MB} ميجا. النسخة دي بتحلل لحد {MAX_UPLOAD_MB} ميجا في الملف الواحد — قسّمه على أكتر من ملف وارفعهم واحد ورا التاني."
+        )
     kind = file_kind(filename)
     meta: dict = {"kind": kind, "encoding": None, "delimiter": None, "sheet": sheet}
 

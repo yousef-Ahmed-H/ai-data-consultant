@@ -13,7 +13,7 @@ sys.path.insert(0, str(ROOT))
 
 os.environ["ADC_DATA_DIR"] = tempfile.mkdtemp(prefix="adc-test-")
 
-from adc import auth, db, projects, service  # noqa: E402
+from adc import auth, db, ingest, projects, service  # noqa: E402
 
 passed = 0
 failed: list[str] = []
@@ -96,6 +96,20 @@ check("free plan holds 25", service.project_count(other) == projects.FREE_MAX_PR
 expect_error("26th is refused", "limit", lambda: service.save_project(other, "زيادة", b"a\n1\n", "small.csv", None, {}))
 expect_error("oversized payload refused", "too_big",
              lambda: service.save_project(other, "كبير", b"x" * (projects.MAX_PAYLOAD_BYTES + 1), "big.csv", None, {}))
+
+print("== upload cap")
+check("cap is 10 MB", ingest.MAX_UPLOAD_MB == 10 and ingest.MAX_UPLOAD_BYTES == 10 * 1024 * 1024,
+      str(ingest.MAX_UPLOAD_BYTES))
+over_message = ""
+try:
+    ingest.read_table(b"x" * (ingest.MAX_UPLOAD_BYTES + 1), "big.csv")
+except ingest.ReadError as exc:
+    over_message = str(exc)
+check("file over the cap is refused", "10" in over_message, over_message or "no error raised")
+check("saving uses the same cap", projects.MAX_PAYLOAD_BYTES == ingest.MAX_UPLOAD_BYTES,
+      str(projects.MAX_PAYLOAD_BYTES))
+small_frame, _ = ingest.read_table("date,amount\n2026-01-01,100\n2026-01-02,200\n".encode(), "small.csv")
+check("file under the cap still reads", len(small_frame) == 2, str(len(small_frame)))
 
 print("== logout")
 service.logout(first.token)

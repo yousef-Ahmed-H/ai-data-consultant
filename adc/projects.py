@@ -11,9 +11,10 @@ import zlib
 from dataclasses import dataclass, field
 
 from . import db
+from .ingest import MAX_UPLOAD_BYTES, MAX_UPLOAD_MB
 
 FREE_MAX_PROJECTS = 25
-MAX_PAYLOAD_BYTES = 25 * 1024 * 1024
+MAX_PAYLOAD_BYTES = MAX_UPLOAD_BYTES
 MAX_NAME = 80
 
 
@@ -28,7 +29,7 @@ class ProjectError(Exception):
         messages = {
             "ar": {
                 "limit": f"الخطة المجانية بتسمح بـ{FREE_MAX_PROJECTS} مشروع. امسح مشروع قديم الأول.",
-                "too_big": "الملف أكبر من 25 ميجا، مش هينفع يتحفظ. ارفعه من جديد في جلسة جديدة.",
+                "too_big": f"الملف أكبر من {MAX_UPLOAD_MB} ميجا، مش هينفع يتحفظ. ارفعه من جديد في جلسة جديدة.",
                 "empty": "مفيش ملف اتحفظ.",
                 "missing": "المشروع مش موجود أو مش بتاعك.",
                 "no_name": "اكتب اسم للمشروع.",
@@ -36,7 +37,7 @@ class ProjectError(Exception):
             },
             "en": {
                 "limit": f"The free plan keeps {FREE_MAX_PROJECTS} projects. Delete an older one first.",
-                "too_big": "This file is over 25 MB, too big to save. Re-upload it in a new session.",
+                "too_big": f"This file is over {MAX_UPLOAD_MB} MB, too big to save. Re-upload it in a new session.",
                 "empty": "There is no file to save.",
                 "missing": "That project does not exist or is not yours.",
                 "no_name": "Give the project a name.",

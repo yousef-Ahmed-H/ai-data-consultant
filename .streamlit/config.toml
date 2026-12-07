@@ -6,7 +6,7 @@ textColor = "#111827"
 font = "sans serif"
 
 [server]
-maxUploadSize = 200
+maxUploadSize = 10
 headless = true
 
 [browser]
