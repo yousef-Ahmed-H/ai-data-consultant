@@ -64,13 +64,17 @@ def trend_figure(kpis: Kpis, lang: str = "ar") -> go.Figure | None:
     title = "الإيراد على مدار الوقت" if lang == "ar" else "Revenue over time"
     fig = _style(fig, title, lang)
     fig.update_yaxes(tickformat=",.0f")
-    step = 1 if len(labels) <= 8 else 2
+    # Full dates do not fit on a phone: keep the ticks short and angled so they
+    # never run into each other at 360 px.
+    step = 1 if len(labels) <= 6 else 2
+    short = data["date"].dt.strftime("%m/%y")
     fig.update_xaxes(
         tickmode="array",
         tickvals=list(labels[::step]),
-        ticktext=list(labels[::step]),
-        tickangle=0,
-        tickfont=dict(size=11),
+        ticktext=list(short[::step]),
+        tickangle=-30,
+        tickfont=dict(size=10),
+        automargin=True,
     )
     fig.update_layout(margin=dict(l=60, r=40, t=60, b=45))
     return fig

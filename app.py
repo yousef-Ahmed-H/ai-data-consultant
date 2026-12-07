@@ -258,7 +258,10 @@ CSS = """
 html, body, [data-testid="stAppViewContainer"] { direction: %(direction)s; }
 .stApp { background: #F5F7FA; }
 [data-testid="stHeader"] { background: transparent; }
-[data-testid="stToolbar"] { display: none; }
+/* Keep the sidebar toggle: without it a phone (or a collapsed desktop) cannot
+   reach My Projects, the company panel or the settings at all. */
+[data-testid="stToolbarActions"], [data-testid="stMainMenu"] { display: none !important; }
+[data-testid="stExpandSidebarButton"] { display: flex !important; opacity: 1 !important; }
 footer { visibility: hidden; }
 .block-container { padding-top: 2.2rem; padding-bottom: 3rem; max-width: 1280px; }
 html, body, [data-testid="stAppViewContainer"], [data-testid="stSidebar"] {
@@ -310,9 +313,15 @@ h1, h2, h3, h4 { font-family: inherit; letter-spacing: 0; }
 .feature .d { font-size: 12.5px; color: #6B7280; line-height: 1.8; }
 .kpi-grid { display: grid; gap: 11px; margin: 4px 0 10px; }
 @media (max-width: 900px) { .kpi-grid { grid-template-columns: repeat(2, minmax(0,1fr)) !important; } }
+@media (max-width: 480px) {
+  .kpi-value { font-size: 19px; }
+  .delta { font-size: 10.5px; padding: 1px 6px; }
+}
 .kpi { background: #FFFFFF; border: 1px solid #E5E7EB; border-radius: 14px; padding: 14px 16px; }
 .kpi-label { font-size: 12.5px; color: #6B7280; }
-.kpi-value { font-size: 23px; font-weight: 700; color: #111827; margin-top: 2px; line-height: 1.5; }
+.kpi-value { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 23px; font-weight: 700; color: #111827; margin-top: 2px; line-height: 1.4; }
+.kpi-num { white-space: nowrap; }
+.kpi-num.long { white-space: normal; font-size: 15px; line-height: 1.8; }
 .kpi-hint { font-size: 10.8px; color: #9CA3AF; margin-top: 4px; }
 .delta { font-size: 11.5px; font-weight: 600; padding: 2px 7px; border-radius: 999px; margin-inline-start: 5px; vertical-align: middle; white-space: nowrap; }
 .delta.up { background: #DCFCE7; color: #15803D; }
@@ -367,9 +376,10 @@ def kpi_grid(rows: list[dict], limit: int = 8) -> None:
             direction = "up" if row["delta"] >= 0 else "down"
             arrow = "▲" if row["delta"] >= 0 else "▼"
             chip = f'<span class="delta {direction}">{arrow} {abs(row["delta"]):.1f}%</span>'
+        num_class = " long" if len(row["value"]) > 16 else ""
         cards.append(
             f'<div class="kpi"><div class="kpi-label">{html.escape(row["label"])}</div>'
-            f'<div class="kpi-value">{html.escape(row["value"])} {chip}</div>'
+            f'<div class="kpi-value"><span class="kpi-num{num_class}">{html.escape(row["value"])}</span> {chip}</div>'
             f'<div class="kpi-hint">{html.escape(row["hint"])}</div></div>'
         )
     st.markdown(
@@ -986,7 +996,7 @@ def analysis_view(analysis: dict, lang: str, source_label: str) -> None:
 
 # --- Phase 3: accounts + saved projects --------------------------------------
 
-PHASE = "Phase 3 · v2.8"
+PHASE = "Phase 3 · v2.9"
 COOKIE_NAME = "adc_session"
 
 T3 = {
