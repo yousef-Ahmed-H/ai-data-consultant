@@ -307,6 +307,7 @@ h1, h2, h3, h4 { font-family: inherit; letter-spacing: 0; }
 .hero p { color: #D1FAE5; font-size: 15px; margin: 0; line-height: 1.9; max-width: 720px; }
 .hero .note { margin-top: 14px; font-size: 12.5px; color: #A7F3D0; background: rgba(255,255,255,0.10); padding: 7px 12px; border-radius: 8px; display: inline-block; }
 .tgap { height: 26px; }
+.tgap.tall { height: 40px; }
 .feature { background: #FFFFFF; border: 1px solid #E5E7EB; border-radius: 16px; padding: 16px 18px; height: 100%%; }
 .feature .n {
   width: 28px; height: 28px; border-radius: 9px; background: #F0FDFA; color: #0F766E;
@@ -1019,13 +1020,13 @@ def plugins_tab(analysis: dict, lang: str) -> None:
                 unsafe_allow_html=True,
             )
         if result.table is not None and not result.table.empty:
-            st.markdown("<div class='tgap'></div>", unsafe_allow_html=True)
+            st.markdown("<div class='tgap tall'></div>", unsafe_allow_html=True)
             st.dataframe(result.table, width="stretch", hide_index=True)
 
 
 # --- Phase 3: accounts + saved projects --------------------------------------
 
-PHASE = "Phase 3 · v2.13"
+PHASE = "Phase 3 · v2.14"
 COOKIE_NAME = "adc_session"
 
 T3 = {
