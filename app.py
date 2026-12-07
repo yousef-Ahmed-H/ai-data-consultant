@@ -266,12 +266,30 @@ html, body, [data-testid="stAppViewContainer"], [data-testid="stSidebar"] {
 }
 [data-testid="stMarkdownContainer"] { text-align: %(align)s; }
 [data-testid="stMarkdownContainer"] p { line-height: 1.85; }
-section[data-testid="stSidebar"] { background: #FFFFFF; border-inline-start: 1px solid #E5E7EB; overflow: hidden; }
+section[data-testid="stSidebar"] { background: #FFFFFF; overflow: hidden; }
+section[data-testid="stSidebar"]:not([data-collapsed="true"]):not([aria-expanded="false"]) {
+  border-inline-start: 1px solid #E5E7EB;
+}
+/* A collapsed sidebar is a 1px section with its own border. Left alone it paints a
+   grey hairline over the page, so it takes no width, no border and no background. */
+section[data-testid="stSidebar"][data-collapsed="true"],
+section[data-testid="stSidebar"][aria-expanded="false"] {
+  width: 0 !important; min-width: 0 !important; max-width: 0 !important;
+  border: 0 !important; box-shadow: none !important; background: transparent !important;
+}
+section[data-testid="stSidebar"][data-collapsed="true"] [data-testid="stSidebarContent"],
+section[data-testid="stSidebar"][aria-expanded="false"] [data-testid="stSidebarContent"] {
+  display: none !important;
+}
 [data-testid="stSidebarContent"] { overflow-y: auto; overflow-x: hidden; }
 @media (max-width: 640px) {
   [data-testid="stTabs"] [data-baseweb="tab-list"] { gap: 0; }
   [data-testid="stTabs"] [data-baseweb="tab"] { padding: 6px 7px; font-size: 12px; }
   [data-testid="stTabs"] [data-baseweb="tab"] p { font-size: 12px; }
+  /* The uploader's own "10MB per file • types" line is nowrap and gets cut off on a phone. */
+  [data-testid="stFileUploaderDropzoneInstructions"] { font-size: 12px; }
+  [data-testid="stFileUploaderDropzoneInstructions"] span { white-space: normal !important; }
+  [data-testid="stFileUploaderDropzone"] { flex-wrap: wrap; row-gap: 6px; }
 }
 section[data-testid="stSidebar"] .block-container { padding-top: 1.4rem; }
 h1, h2, h3, h4 { font-family: inherit; letter-spacing: 0; }
@@ -968,7 +986,7 @@ def analysis_view(analysis: dict, lang: str, source_label: str) -> None:
 
 # --- Phase 3: accounts + saved projects --------------------------------------
 
-PHASE = "Phase 3 · v2.7"
+PHASE = "Phase 3 · v2.8"
 COOKIE_NAME = "adc_session"
 
 T3 = {
