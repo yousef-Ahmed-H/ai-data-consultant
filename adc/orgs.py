@@ -65,6 +65,14 @@ class Org:
     role: str = MEMBER
     created_at: str = ""
     members: int = 0
+    brand_name: str = ""
+    accent: str = ""
+    logo: str = ""
+
+    @property
+    def display_name(self) -> str:
+        """الاسم اللي العميل بيشوفه: اسم البراند لو الشركة حددته، وإلا اسم الشركة."""
+        return self.brand_name or self.name
 
 
 @dataclass
@@ -120,7 +128,7 @@ def for_user(user_id: str) -> list[Org]:
     conn = db.connect()
     try:
         rows = conn.execute(
-            "SELECT o.id, o.name, o.created_at, m.role,"
+            "SELECT o.id, o.name, o.created_at, o.brand_name, o.accent, o.logo, m.role,"
             " (SELECT COUNT(*) FROM memberships mm WHERE mm.org_id = o.id) AS members"
             " FROM memberships m JOIN organizations o ON o.id = m.org_id"
             " WHERE m.user_id = ? ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END,"
@@ -131,7 +139,8 @@ def for_user(user_id: str) -> list[Org]:
         conn.close()
     return [
         Org(id=row["id"], name=row["name"], role=row["role"], created_at=row["created_at"],
-            members=int(row["members"]))
+            members=int(row["members"]), brand_name=row["brand_name"] or "",
+            accent=row["accent"] or "", logo=row["logo"] or "")
         for row in rows
     ]
 
@@ -154,12 +163,16 @@ def get(org_id: str) -> Org | None:
         return None
     conn = db.connect()
     try:
-        row = conn.execute("SELECT id, name, created_at FROM organizations WHERE id = ?", (org_id,)).fetchone()
+        row = conn.execute(
+            "SELECT id, name, brand_name, accent, logo, created_at FROM organizations WHERE id = ?",
+            (org_id,),
+        ).fetchone()
     finally:
         conn.close()
     if row is None:
         return None
-    return Org(id=row["id"], name=row["name"], created_at=row["created_at"])
+    return Org(id=row["id"], name=row["name"], created_at=row["created_at"],
+               brand_name=row["brand_name"] or "", accent=row["accent"] or "", logo=row["logo"] or "")
 
 
 def members(org_id: str) -> list[Member]:
@@ -319,5 +332,35 @@ def adopt_projects(org_id: str, user_id: str) -> int:
         )
         conn.commit()
         return cur.rowcount
+    finally:
+        conn.close()
+
+
+def set_branding(org_id: str, actor_id: str, brand_name: str = "", accent: str = "",
+                 logo: str = "", lang: str = "ar") -> bool:
+    """العلامة التجارية للشركة: الاسم اللي العميل بيشوفه، اللون، والشعار."""
+    if not db.available():
+        return False
+    actor_role = role_of(org_id, actor_id)
+    if actor_role is None:
+        raise OrgError("not_member", lang)
+    if not can_manage(actor_role):
+        raise OrgError("not_admin", lang)
+    clean_name = (brand_name or "").strip()[:MAX_ORG_NAME]
+    clean_accent = (accent or "").strip()[:7]
+    if clean_accent and not clean_accent.startswith("#"):
+        clean_accent = "#" + clean_accent
+    conn = db.connect()
+    try:
+        cur = conn.execute(
+            "UPDATE organizations SET brand_name = ?, accent = ?, logo = ? WHERE id = ?",
+            (clean_name, clean_accent, (logo or "").strip()[:200000], org_id),
+        )
+        conn.execute(
+            "INSERT INTO events (user_id, kind, detail, created_at) VALUES (?,?,?,?)",
+            (actor_id, "branding_set", clean_name or "(default)", db.now()),
+        )
+        conn.commit()
+        return cur.rowcount > 0
     finally:
         conn.close()

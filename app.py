@@ -959,7 +959,7 @@ def analysis_view(analysis: dict, lang: str, source_label: str) -> None:
 
 # --- Phase 3: accounts + saved projects --------------------------------------
 
-PHASE = "Phase 3 · v2.3"
+PHASE = "Phase 3 · v2.4"
 COOKIE_NAME = "adc_session"
 
 T3 = {
@@ -1012,6 +1012,13 @@ T3 = {
         "role_member": "عضو",
         "only_admins": "إدارة الأعضاء والاسم للأدمن وصاحب الحساب بس.",
         "members_count": "أعضاء",
+        "branding": "العلامة التجارية",
+        "branding_hint": "الاسم واللون اللي عملاؤك بيشوفوه بدل اسم التطبيق.",
+        "brand_name": "الاسم اللي العميل بيشوفه",
+        "accent": "اللون (مثال #2563EB)",
+        "logo_url": "لينك الشعار (اختياري)",
+        "save_branding": "احفظ العلامة",
+        "branding_saved": "العلامة التجارية اتحفظت.",
         "storage_note": "الحسابات والمشاريع متخزنة في قاعدة بيانات على السيرفر، وبتفضل موجودة بعد إعادة التشغيل ومن أي جهاز تدخل منه.",
     },
     "en": {
@@ -1063,6 +1070,13 @@ T3 = {
         "role_member": "Member",
         "only_admins": "Only an admin or the owner can manage members and the name.",
         "members_count": "members",
+        "branding": "White-label",
+        "branding_hint": "The name and colour your clients see instead of the app's own.",
+        "brand_name": "Name your clients see",
+        "accent": "Colour (e.g. #2563EB)",
+        "logo_url": "Logo URL (optional)",
+        "save_branding": "Save branding",
+        "branding_saved": "Branding saved.",
         "storage_note": "Accounts and projects live in a database on the server and stay there after a restart, from any device you sign in on.",
     },
 }
@@ -1162,7 +1176,7 @@ def account_block(lang: str) -> None:
         )
         role_label = T.get("role_" + (session.role or "member"), session.role or "")
         st.markdown(
-            f"<div class='meta'>🏢 {html.escape(session.org_name or '')} · {html.escape(role_label)}</div>",
+            f"<div class='meta'>🏢 {html.escape(session.display_name or '')} · {html.escape(role_label)}</div>",
             unsafe_allow_html=True,
         )
         count = service.project_count(session)
@@ -1249,8 +1263,8 @@ def company_view(lang: str) -> None:
     with top[0]:
         role_label = T.get("role_" + (session.role or "member"), session.role or "")
         st.markdown(
-            f"<div style='font-size:26px;font-weight:700;color:#0F172A;margin-bottom:2px'>🏢 "
-            f"{html.escape(session.org_name or '')}</div>"
+            f"<div style='font-size:26px;font-weight:700;color:{html.escape(session.accent or '#0F172A')};margin-bottom:2px'>🏢 "
+            f"{html.escape(session.display_name or '')}</div>"
             f"<div class='meta'>{html.escape(role_label)} · {html.escape(session.user.email)}</div>",
             unsafe_allow_html=True,
         )
@@ -1338,6 +1352,26 @@ def company_view(lang: str) -> None:
                     st.rerun()
 
     st.markdown("---")
+    st.markdown(f"#### {T['branding']}")
+    st.caption(T["branding_hint"])
+    if manage:
+        with st.form("branding_form"):
+            b_name = st.text_input(T["brand_name"], value=session.brand_name or "", key="brand_name_input")
+            b_accent = st.text_input(T["accent"], value=session.accent or "", key="brand_accent_input")
+            b_logo = st.text_input(T["logo_url"], value=session.logo or "", key="brand_logo_input")
+            if st.form_submit_button(T["save_branding"], type="primary"):
+                try:
+                    service.set_branding(session, b_name, b_accent, b_logo, lang)
+                except service.OrgError as error:
+                    st.error(error.message)
+                else:
+                    store_session(session)
+                    st.success(T["branding_saved"])
+                    st.rerun()
+    else:
+        st.caption(T["only_admins"])
+
+    st.markdown("---")
     st.markdown(f"#### {T['companies']}")
     for org in service.my_orgs(session):
         row = st.columns([4, 2, 1])
@@ -1361,7 +1395,7 @@ def projects_view(lang: str) -> None:
     with top[0]:
         st.markdown(
             f"<div style='font-size:26px;font-weight:700;color:#0F172A;margin-bottom:2px'>📁 {html.escape(T['projects'])}</div>"
-            f"<div class='meta'>🏢 {html.escape(session.org_name or '')} · {html.escape(session.user.email)}</div>",
+            f"<div class='meta'>🏢 {html.escape(session.display_name or '')} · {html.escape(session.user.email)}</div>",
             unsafe_allow_html=True,
         )
     with top[1]:

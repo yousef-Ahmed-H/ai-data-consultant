@@ -143,6 +143,20 @@ check("a rename only touches the session's own company",
 check("the first company kept its name", orgs.get(owner.org_id).name == "متجر الأصل الجديد",
       orgs.get(owner.org_id).name)
 
+print("== white-label branding")
+check("owner set the branding", service.set_branding(owner, "شركتي براند", "#2563EB", ""))
+check("brand name replaces the company name for display", owner.display_name == "شركتي براند", owner.display_name)
+reloaded = service.restore(owner.token, owner.org_id)
+check("branding survives a reload", reloaded.brand_name == "شركتي براند" and reloaded.accent == "#2563EB",
+      f"{reloaded.brand_name}/{reloaded.accent}")
+check("a colour without # gets one", service.set_branding(owner, "شركتي براند", "FF7A00", "")
+      and service.restore(owner.token, owner.org_id).accent == "#FF7A00")
+check("an admin can also set the branding", service.set_branding(admin_user, "اسم الأدمن", "#111111", ""))
+check("owner took the brand back", service.set_branding(owner, "شركتي براند", "#2563EB", ""))
+check("an empty brand name falls back to the company name",
+      service.set_branding(owner, "", "", "") and service.restore(owner.token, owner.org_id).display_name
+      == service.restore(owner.token, owner.org_id).org_name)
+
 print("== switching companies")
 check("owner has one company", len(service.my_orgs(owner)) == 1)
 second_org = service.create_org(owner, "شركة تانية لنفس الشخص")

@@ -36,6 +36,9 @@ CREATE TABLE IF NOT EXISTS sessions (
 CREATE TABLE IF NOT EXISTS organizations (
     id          TEXT PRIMARY KEY,
     name        TEXT NOT NULL,
+    brand_name  TEXT,
+    accent      TEXT,
+    logo        TEXT,
     created_at  TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS memberships (
@@ -86,6 +89,9 @@ CREATE TABLE IF NOT EXISTS sessions (
 CREATE TABLE IF NOT EXISTS organizations (
     id          TEXT PRIMARY KEY,
     name        TEXT NOT NULL,
+    brand_name  TEXT,
+    accent      TEXT,
+    logo        TEXT,
     created_at  TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS memberships (
@@ -283,6 +289,17 @@ def _migrate(conn, postgres: bool) -> None:
         if "org_id" not in columns:
             conn.execute("ALTER TABLE projects ADD COLUMN org_id TEXT")
             conn.commit()
+        if postgres:
+            org_rows = conn.execute(
+                "SELECT column_name FROM information_schema.columns WHERE table_name = 'organizations'"
+            ).fetchall()
+            org_columns = [row[0] for row in org_rows]
+        else:
+            org_columns = [row[1] for row in conn.execute("PRAGMA table_info(organizations)").fetchall()]
+        for column in ("brand_name", "accent", "logo"):
+            if column not in org_columns:
+                conn.execute(f"ALTER TABLE organizations ADD COLUMN {column} TEXT")
+                conn.commit()
     except Exception:
         pass
 

@@ -22,6 +22,7 @@ __all__ = [
     "save_project", "my_projects", "open_project", "delete_project", "project_count",
     "my_orgs", "switch_org", "create_org", "rename_org", "org_members", "add_member",
     "remove_member", "set_member_role", "can_manage",
+    "branding", "set_branding",
 ]
 
 
@@ -33,6 +34,9 @@ class Session:
     org_name: str = ""
     role: str = ""
     orgs: list[Org] = field(default_factory=list)
+    brand_name: str = ""
+    accent: str = ""
+    logo: str = ""
 
     @property
     def signed_in(self) -> bool:
@@ -46,7 +50,14 @@ class Session:
         self.org_id = org.id
         self.org_name = org.name
         self.role = org.role
+        self.brand_name = org.brand_name
+        self.accent = org.accent
+        self.logo = org.logo
         return self
+
+    @property
+    def display_name(self) -> str:
+        return self.brand_name or self.org_name
 
 
 def storage_ok() -> bool:
@@ -159,6 +170,21 @@ def set_member_role(session: Session, user_id: str, role: str, lang: str = "ar")
     if not session.user or not session.org_id:
         raise OrgError("not_member", lang)
     return orgs.set_role(session.org_id, session.user.id, user_id, role, lang)
+
+
+def branding(session: Session) -> dict:
+    return {"brand_name": session.brand_name, "accent": session.accent, "logo": session.logo}
+
+
+def set_branding(session: Session, brand_name: str, accent: str, logo: str, lang: str = "ar") -> bool:
+    if not session.user or not session.org_id:
+        raise OrgError("not_member", lang)
+    ok = orgs.set_branding(session.org_id, session.user.id, brand_name, accent, logo, lang)
+    if ok:
+        session.brand_name = (brand_name or "").strip()
+        session.accent = (accent or "").strip()
+        session.logo = (logo or "").strip()
+    return ok
 
 
 def can_manage(session: Session) -> bool:
