@@ -1,17 +1,24 @@
-"""AI Data Consultant — Phase 1 + Phase 2 app.
+"""AI Data Consultant — Phase 1 + 2 + 3 app.
 
 Run it:
     streamlit run app.py
 
 Upload an Excel or CSV file: the app cleans it, profiles it, works out the KPIs,
-draws a dashboard and writes an Arabic executive summary. No configuration, no
-account, no key, nothing leaves the machine.
+draws a dashboard and writes an Arabic executive summary. No configuration and no
+key needed, and the analysis works without an account.
+
+Phase 3 adds optional accounts (email + password, hashed with PBKDF2) and saved
+projects on top of the same analysis engine. The UI only ever talks to
+`adc.service`, which is the backend boundary: the same calls back `backend_api.py`
+for any other front end.
 """
 
 from __future__ import annotations
 
 import html
+from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 import plotly.graph_objects as go
@@ -32,6 +39,7 @@ from adc import (
     scenario as scenario_mod,
     summary as summary_mod,
 )
+from adc import service
 from adc.textutil import human_money, human_number, human_pct
 
 APP_DIR = Path(__file__).resolve().parent
@@ -482,18 +490,19 @@ def sidebar(lang: str) -> str:
         st.markdown(
             f"<div style='font-size:11px;letter-spacing:2px;color:#0F766E;font-weight:700'>AI DATA CONSULTANT</div>"
             f"<div style='font-size:19px;font-weight:700;color:#111827;margin-bottom:2px'>{html.escape(T['app_title'])}</div>"
-            f"<div class='meta'>Phase 2 · v1.1</div>",
+            f"<div class='meta'>{PHASE}</div>",
             unsafe_allow_html=True,
         )
         st.markdown("---")
         lang_choice = st.radio(T["language"], ["العربية", "English"], horizontal=True,
                                index=0 if lang == "ar" else 1, key="lang_radio")
         new_lang = "ar" if lang_choice == "العربية" else "en"
+        account_block(new_lang)
 
         if "analysis" in st.session_state:
             st.markdown("---")
             if st.button(T["new_file"], width="stretch"):
-                for key in ("analysis", "pending", "pdf", "xlsx", "uploader"):
+                for key in ("analysis", "pending", "pdf", "xlsx", "uploader", "source"):
                     st.session_state.pop(key, None)
                 st.rerun()
 
@@ -927,6 +936,7 @@ def analysis_view(analysis: dict, lang: str, source_label: str) -> None:
             unsafe_allow_html=True,
         )
     st.markdown("<div style='height:10px'></div>", unsafe_allow_html=True)
+    save_row(analysis, lang, source_label)
 
     tabs = st.tabs(T["tabs"])
     with tabs[0]:
@@ -947,9 +957,294 @@ def analysis_view(analysis: dict, lang: str, source_label: str) -> None:
         export_tab(analysis, lang)
 
 
+# --- Phase 3: accounts + saved projects --------------------------------------
+
+PHASE = "Phase 3 · v2.0"
+COOKIE_NAME = "adc_session"
+
+T3 = {
+    "ar": {
+        "account": "الحساب",
+        "hello": "أهلاً",
+        "hint": "الحساب بيحفظ مشاريعك ويرجّعها في أي وقت. التحليل شغال من غيره عادي.",
+        "login": "دخول",
+        "signup": "حساب جديد",
+        "email": "الإيميل",
+        "password": "الباسورد",
+        "name": "الاسم أو اسم المتجر",
+        "do_login": "ادخل",
+        "do_signup": "اعمل الحساب",
+        "logout": "خروج",
+        "projects": "مشاريعي",
+        "save": "احفظ المشروع",
+        "save_name": "اسم المشروع",
+        "save_btn": "حفظ في حسابي",
+        "saved": "المشروع اتحفظ في حسابك.",
+        "need_login": "سجّل دخول من الشريط الجانبي عشان تحفظ المشروع في حسابك.",
+        "empty": "مفيش مشاريع محفوظة لسه. ارفع ملف واحفظه، وهتلاقيه هنا في أي وقت.",
+        "open": "افتح",
+        "delete": "امسح",
+        "back": "رجوع",
+        "rows": "صف",
+        "score": "جودة",
+        "free_plan": "25 مشروع في الخطة المجانية",
+        "storage_note": "الحسابات والمشاريع متخزنة على السيرفر المجاني، وبتتمسح لما التطبيق يعيد التشغيل. لو محتاج نسخة دايمة، نزّل الملف من تاب التصدير.",
+    },
+    "en": {
+        "account": "Account",
+        "hello": "Hello",
+        "hint": "An account keeps your projects and brings them back any time. Analysis works without one.",
+        "login": "Sign in",
+        "signup": "New account",
+        "email": "Email",
+        "password": "Password",
+        "name": "Your name or shop name",
+        "do_login": "Sign in",
+        "do_signup": "Create account",
+        "logout": "Sign out",
+        "projects": "My projects",
+        "save": "Save project",
+        "save_name": "Project name",
+        "save_btn": "Save to my account",
+        "saved": "Saved to your account.",
+        "need_login": "Sign in from the sidebar to save this project to your account.",
+        "empty": "No saved projects yet. Upload a file, save it, and it shows up here.",
+        "open": "Open",
+        "delete": "Delete",
+        "back": "Back",
+        "rows": "rows",
+        "score": "quality",
+        "free_plan": "Free plan: 25 projects",
+        "storage_note": "Accounts and projects live on the free server, which wipes on restart. For a copy you keep, download the file from the export tab.",
+    },
+}
+
+
+def _cookie_controller():
+    """كوكي الجلسة لو المكتبة متاحة، وإلا None (الجلسة بتفضل في التاب بس)."""
+    try:
+        from streamlit_cookies_controller import CookieController
+    except Exception:
+        return None
+    try:
+        return CookieController()
+    except Exception:
+        return None
+
+
+def current_session(controller=None):
+    """الجلسة الحالية: من session_state، أو من كوكي الجلسة لو المتصفح فتح التطبيق من جديد."""
+    session = st.session_state.get("session")
+    if session is not None and session.signed_in:
+        return session
+    if st.session_state.get("logged_out"):
+        return st.session_state.setdefault("session", service.Session())
+    token = None
+    if controller is not None:
+        try:
+            token = controller.get(COOKIE_NAME)
+        except Exception:
+            token = None
+    session = service.restore(token) if token else service.Session()
+    if session.signed_in:
+        st.session_state["session"] = session
+    return session
+
+
+def sync_cookie(controller, session) -> None:
+    """يكتب توكن الجلسة في الكوكي مرة واحدة بعد الدخول، ويمسحها بعد الخروج."""
+    if controller is None:
+        return
+    if st.session_state.pop("_cookie_remove", False):
+        try:
+            controller.remove(COOKIE_NAME)
+        except Exception:
+            pass
+        st.session_state["_cookie_synced"] = None
+    if session.signed_in and session.token and st.session_state.get("_cookie_synced") != session.token:
+        try:
+            controller.set(COOKIE_NAME, session.token, max_age=60 * 60 * 24 * 30)
+        except Exception:
+            pass
+        st.session_state["_cookie_synced"] = session.token
+
+
+def store_session(session) -> None:
+    st.session_state["session"] = session
+    st.session_state["logged_out"] = False
+
+
+def end_session() -> None:
+    session = st.session_state.get("session")
+    if session is not None and session.token:
+        service.logout(session.token)
+    st.session_state["session"] = service.Session()
+    st.session_state["logged_out"] = True
+    st.session_state["_cookie_remove"] = True
+    st.session_state.pop("view", None)
+
+
+AR_MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"]
+EN_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+
+
+def friendly_date(iso: str, lang: str) -> str:
+    """تاريخ مقروء بدل الطابع الزمني، عشان العربي ما يقلبش الأرقام."""
+    try:
+        stamp = datetime.fromisoformat(iso)
+    except Exception:
+        return (iso or "")[:10]
+    try:
+        stamp = stamp.astimezone(ZoneInfo("Africa/Cairo"))
+    except Exception:
+        pass
+    months = AR_MONTHS if lang == "ar" else EN_MONTHS
+    return f"{stamp.day} {months[stamp.month - 1]} {stamp.year}"
+
+
+def account_block(lang: str) -> None:
+    T = T3[lang]
+    session = current_session()
+    st.markdown("---")
+    if session.signed_in:
+        st.markdown(
+            f"<div style='font-weight:700;color:#111827'>{T['hello']} {html.escape(session.user.name)}</div>"
+            f"<div class='meta'>{html.escape(session.user.email)} · {html.escape(T['free_plan'])}</div>",
+            unsafe_allow_html=True,
+        )
+        count = service.project_count(session)
+        if st.button(f"📁 {T['projects']} ({count})", width="stretch", key="sb_projects"):
+            st.session_state["view"] = "projects"
+            st.rerun()
+        if st.button(T["logout"], width="stretch", key="sb_logout"):
+            end_session()
+            st.rerun()
+        return
+
+    with st.expander(T["account"], expanded=False):
+        st.caption(T["hint"])
+        if not service.storage_ok():
+            st.caption(T["storage_note"])
+        mode = st.radio(T["account"], [T["login"], T["signup"]], horizontal=True,
+                        key="auth_mode", label_visibility="collapsed")
+        email = st.text_input(T["email"], key="auth_email")
+        password = st.text_input(T["password"], type="password", key="auth_password")
+        name = ""
+        if mode == T["signup"]:
+            name = st.text_input(T["name"], key="auth_name")
+        label = T["do_login"] if mode == T["login"] else T["do_signup"]
+        if st.button(label, type="primary", width="stretch", key="auth_submit"):
+            try:
+                if mode == T["login"]:
+                    session = service.login(email, password, lang)
+                else:
+                    session = service.signup(email, password, name, lang)
+            except (service.AuthError, service.ProjectError) as error:
+                st.error(error.message)
+            else:
+                store_session(session)
+                st.rerun()
+
+
+def save_row(analysis: dict, lang: str, source_label: str) -> None:
+    T = T3[lang]
+    session = current_session()
+    source = st.session_state.get("source") or {}
+    if not session.signed_in:
+        st.markdown(f"<div class='meta'>💾 {html.escape(T['need_login'])}</div>", unsafe_allow_html=True)
+        return
+    with st.form("save_project_form", clear_on_submit=False):
+        left, right = st.columns([3, 1])
+        with left:
+            default_name = (source_label or source.get("filename") or T["save_name"])[:80]
+            name = st.text_input(T["save_name"], value=default_name, key="save_name_input")
+        with right:
+            st.markdown("<div style='height:28px'></div>", unsafe_allow_html=True)
+            submitted = st.form_submit_button(T["save_btn"], type="primary")
+        if submitted:
+            kpis = analysis["kpis"]
+            meta = {
+                "rows": int(kpis.rows or 0),
+                "score": int(analysis["quality"].get("score", 0)),
+                "revenue": kpis.revenue_total,
+                "business": analysis["business"],
+                "lang": lang,
+            }
+            try:
+                project = service.save_project(
+                    session, name, source.get("raw", b""), source.get("filename", ""),
+                    source.get("sheet"), meta, lang,
+                )
+            except (service.AuthError, service.ProjectError) as error:
+                st.error(error.message)
+            else:
+                st.success(f"{T['saved']} ({project.name})")
+
+
+def projects_view(lang: str) -> None:
+    T = T3[lang]
+    session = current_session()
+    top = st.columns([4, 1])
+    with top[0]:
+        st.markdown(
+            f"<div style='font-size:26px;font-weight:700;color:#0F172A;margin-bottom:2px'>📁 {html.escape(T['projects'])}</div>"
+            f"<div class='meta'>{html.escape(session.user.name)} · {html.escape(session.user.email)}</div>",
+            unsafe_allow_html=True,
+        )
+    with top[1]:
+        st.markdown("<div style='height:8px'></div>", unsafe_allow_html=True)
+        if st.button(T["back"], width="stretch", key="prj_back"):
+            st.session_state.pop("view", None)
+            st.rerun()
+
+    st.markdown("<div style='height:10px'></div>", unsafe_allow_html=True)
+    items = service.my_projects(session)
+    if not items:
+        st.markdown(f"<div class='block-card'>{html.escape(T['empty'])}</div>", unsafe_allow_html=True)
+        st.markdown("<div style='height:12px'></div>", unsafe_allow_html=True)
+        if st.button(T["back"], key="prj_back_empty"):
+            st.session_state.pop("view", None)
+            st.rerun()
+        return
+
+    for project in items:
+        rows = project.meta.get("rows", 0)
+        score = project.meta.get("score", 0)
+        when = friendly_date(project.created_at, lang)
+        columns = st.columns([4, 1, 1])
+        with columns[0]:
+            st.markdown(
+                f"<div class='block-card'><b>{html.escape(project.name)}</b>"
+                f"<div class='meta'>{html.escape(project.filename)} · {rows:,} {html.escape(T['rows'])}"
+                f" · {html.escape(T['score'])} {score} · {html.escape(when)}</div></div>",
+                unsafe_allow_html=True,
+            )
+        with columns[1]:
+            st.markdown("<div style='height:14px'></div>", unsafe_allow_html=True)
+            if st.button(T["open"], key=f"open_{project.id}", width="stretch"):
+                try:
+                    stored, raw = service.open_project(session, project.id, lang)
+                except (service.AuthError, service.ProjectError) as error:
+                    st.error(error.message)
+                else:
+                    st.session_state["pending"] = (raw, stored.filename, stored.sheet, stored.name)
+                    st.session_state.pop("view", None)
+                    st.rerun()
+        with columns[2]:
+            st.markdown("<div style='height:14px'></div>", unsafe_allow_html=True)
+            if st.button(T["delete"], key=f"del_{project.id}", width="stretch"):
+                service.delete_project(session, project.id)
+                st.rerun()
+
+    st.markdown(f"<div class='meta' style='margin-top:16px'>🔒 {html.escape(T['storage_note'])}</div>",
+                unsafe_allow_html=True)
+
+
 def main() -> None:
     if "lang" not in st.session_state:
         st.session_state["lang"] = "ar"
+    cookie_ctl = _cookie_controller()
+    sync_cookie(cookie_ctl, current_session(cookie_ctl))
     lang = sidebar(st.session_state["lang"])
     if lang != st.session_state["lang"]:
         st.session_state["lang"] = lang
@@ -959,6 +1254,10 @@ def main() -> None:
         st.rerun()
     inject_css(lang == "ar")
 
+    if st.session_state.get("view") == "projects":
+        projects_view(lang)
+        return
+
     pending = st.session_state.get("pending")
     if pending and "analysis" not in st.session_state:
         raw, filename, sheet, source_label = pending
@@ -967,6 +1266,12 @@ def main() -> None:
                 analysis = analyze(raw, filename, sheet, lang)
             st.session_state["analysis"] = analysis
             st.session_state["source_label"] = source_label
+            st.session_state["source"] = {
+                "raw": raw,
+                "filename": filename,
+                "sheet": sheet,
+                "label": source_label,
+            }
             st.session_state.pop("pending", None)
             st.session_state.pop("pdf", None)
             st.session_state.pop("xlsx", None)
