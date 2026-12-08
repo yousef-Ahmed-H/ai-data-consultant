@@ -185,6 +185,13 @@ text = director.brief(findings, "ar")
 check("brief lists the top finding with its number", "الإيراد نزل" in text, text)
 check("brief is capped at five lines", len(text.splitlines()) <= 6, str(len(text.splitlines())))
 
+fresh_run = {"findings": findings[:1]}
+check("the card shows the fresh run only",
+      director.visible_findings(findings, fresh_run) == findings[:1], str(director.visible_findings(findings, fresh_run)))
+check("no fresh run means the stored one",
+      director.visible_findings(findings, None) == findings, "")
+check("nothing stored and nothing fresh means nothing shown",
+      director.visible_findings(None, None) == [], "")
 one = director.brief(findings[:1], "ar")
 check("a single finding is worded in the singular", one.splitlines()[0].startswith("حاجة واحدة"), one.splitlines()[0])
 first_run = director.run(analysis, project_id="proj-director", org_id="org-1", lang="ar")
@@ -194,6 +201,10 @@ check("second run compares with the stored one", second_run["first_run"] is Fals
 check("unchanged data raises no revenue alarm",
       not any("الإيراد" in f["title"] for f in second_run["findings"]), str([f["title"] for f in second_run["findings"]]))
 check("the stored run comes back", director.latest("proj-director")["snapshot"]["rows"] == 10, "")
+stored_titles = [f["title"] for f in director.latest("proj-director")["findings"]]
+check("a stored run keeps one copy of each finding",
+      len(stored_titles) == len(set(stored_titles)), str(stored_titles))
+
 check("decision is recorded", director.record_decision("risk", "dismissed") is True, "")
 
 print("== logout")

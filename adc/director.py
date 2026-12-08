@@ -211,6 +211,17 @@ def rank(findings: list[dict], weights: dict | None = None) -> list[dict]:
 # --- the sentence the user reads --------------------------------------------
 
 
+def visible_findings(stored: list[dict] | None, fresh: dict | None) -> list[dict]:
+    """What the project card shows: the run that just happened, otherwise the stored one.
+
+    Never both - the click handler and the stored run describe the same pass, and showing
+    them together printed every finding twice.
+    """
+    if fresh is not None:
+        return list(fresh.get("findings") or [])
+    return list(stored or [])
+
+
 def brief(findings: list[dict], lang: str = "ar", limit: int = 5) -> str:
     ar = lang == "ar"
     if not findings:

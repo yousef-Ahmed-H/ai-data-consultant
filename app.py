@@ -993,7 +993,7 @@ def plugins_tab(analysis: dict, lang: str) -> None:
 
 # --- Phase 3: accounts + saved projects --------------------------------------
 
-PHASE = "Phase 3 · v2.16"
+PHASE = "Phase 3 · v2.17"
 COOKIE_NAME = "adc_session"
 
 T3 = {
@@ -1487,12 +1487,7 @@ def projects_view(lang: str) -> None:
                 service.delete_project(session, project.id)
                 st.rerun()
 
-        last = director.latest(project.id)
-        if last and last.get("findings"):
-            lines = "<br>".join(html.escape(line) for line in director.brief(last["findings"], lang).splitlines())
-            st.markdown(f"<div class='meta'>🧭 {lines}</div>", unsafe_allow_html=True)
-        else:
-            st.markdown(f"<div class='meta'>🧭 {html.escape(T['director_none'])}</div>", unsafe_allow_html=True)
+        fresh = None
         if st.button(T["director_run"], key=f"dir_{project.id}"):
             try:
                 stored, raw = service.open_project(session, project.id, lang)
@@ -1501,11 +1496,16 @@ def projects_view(lang: str) -> None:
             else:
                 with st.spinner(T["director_title"]):
                     check_analysis = analyze(raw, stored.filename, stored.sheet, lang)
-                    outcome = director.run(check_analysis, project.id, session.org_id or "", lang)
-                if outcome["first_run"]:
+                    fresh = director.run(check_analysis, project.id, session.org_id or "", lang)
+                if fresh["first_run"]:
                     st.info(T["director_first"])
-                lines = "<br>".join(html.escape(line) for line in outcome["brief"].splitlines())
-                st.markdown(f"<div class='meta'>🧭 {lines}</div>", unsafe_allow_html=True)
+        last = director.latest(project.id)
+        shown = director.visible_findings(last.get("findings") if last else None, fresh)
+        if shown:
+            lines = "<br>".join(html.escape(line) for line in director.brief(shown, lang).splitlines())
+            st.markdown(f"<div class='meta'>🧭 {lines}</div>", unsafe_allow_html=True)
+        else:
+            st.markdown(f"<div class='meta'>🧭 {html.escape(T['director_none'])}</div>", unsafe_allow_html=True)
         st.markdown("<div style='height:6px'></div>", unsafe_allow_html=True)
 
     st.markdown(f"<div class='meta' style='margin-top:16px'>🔒 {html.escape(T['storage_note'])}</div>",
