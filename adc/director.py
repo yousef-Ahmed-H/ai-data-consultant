@@ -167,10 +167,11 @@ def compare(prev: dict | None, curr: dict, lang: str = "ar") -> list[dict]:
 
     stale = _stale_days(curr.get("date_max"))
     if stale is not None and stale >= 7:
+        days_word = "أيام" if 3 <= stale <= 10 else "يوم"
         found.append({
             "kind": "risk",
             "title": "البيانات قديمة" if ar else "The data is old",
-            "detail": (f"آخر تاريخ في الملف قبل {stale} يوم من النهارده" if ar
+            "detail": (f"آخر تاريخ في الملف قبل {stale} {days_word} من النهارده" if ar
                        else f"the newest row is {stale} days old"),
             "impact": 0.0,
             "confidence": 1.0,

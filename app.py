@@ -993,7 +993,7 @@ def plugins_tab(analysis: dict, lang: str) -> None:
 
 # --- Phase 3: accounts + saved projects --------------------------------------
 
-PHASE = "Phase 3 · v2.15"
+PHASE = "Phase 3 · v2.16"
 COOKIE_NAME = "adc_session"
 
 T3 = {
