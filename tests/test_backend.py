@@ -15,7 +15,7 @@ os.environ["ADC_DATA_DIR"] = tempfile.mkdtemp(prefix="adc-test-")
 
 import pandas as pd  # noqa: E402
 
-from adc import auth, db, ingest, plugins, projects, service  # noqa: E402
+from adc import auth, db, director, ingest, pipeline, plugins, projects, service  # noqa: E402
 
 passed = 0
 failed: list[str] = []
@@ -146,6 +146,55 @@ missing = plugins.run_all(plugin_frame, {"customer": "العميل"}, "ar")
 check("plugin says what column it needs", "date" in missing[0].skipped, missing[0].skipped)
 empty = plugins.run_all(plugin_frame.head(0), plugin_roles, "ar")
 check("empty frame is skipped, not crashed", empty[0].table is None, str(empty[0].skipped))
+
+print("== director")
+csv = ["date,order_id,customer,product,quantity,price"]
+rows = [
+    ("2026-10-03", "O1", "A", "P1", 2, 100), ("2026-10-11", "O2", "B", "P2", 1, 120),
+    ("2026-10-19", "O3", "A", "P1", 1, 100), ("2026-10-27", "O4", "C", "P1", 3, 100),
+    ("2026-11-02", "O5", "A", "P2", 1, 120), ("2026-11-09", "O6", "B", "P1", 2, 100),
+    ("2026-11-18", "O7", "C", "P1", 1, 100), ("2026-11-25", "O8", "D", "P1", 4, 100),
+    ("2026-12-02", "O9", "A", "P1", 2, 100), ("2026-12-07", "O10", "B", "P1", 1, 100),
+]
+for row in rows:
+    csv.append(",".join(str(value) for value in row))
+analysis = pipeline.analyze("\n".join(csv).encode(), "orders.csv", None, "ar")
+snap = director.snapshot(analysis)
+check("snapshot reads the revenue", snap["revenue"] and snap["revenue"] > 0, str(snap["revenue"]))
+check("snapshot counts rows", snap["rows"] == 10, str(snap["rows"]))
+check("snapshot keeps the last month", snap["last_month"] is not None, str(snap["last_month"]))
+
+first_findings = director.compare(None, snap, "ar")
+check("no revenue claim on a first run",
+      not any("الإيراد" in f["title"] for f in first_findings), str([f["title"] for f in first_findings]))
+
+worse = dict(snap)
+worse["revenue"] = round(snap["revenue"] * 0.5, 2)
+worse["quality"] = (snap["quality"] or 100) - 10
+worse["customers"] = max(1, (snap["customers"] or 2) - 5)
+findings = director.compare(snap, worse, "ar")
+titles = [f["title"] for f in findings]
+check("revenue drop is flagged", any("نزل" in t for t in titles), str(titles))
+check("quality drop is flagged", any("جودة" in t for t in titles), str(titles))
+check("revenue drop ranks first", "نزل" in findings[0]["title"], str(titles))
+check("every finding carries a priority", all("priority" in f and f["priority"] > 0 for f in findings), str(findings))
+check("findings are sorted by priority",
+      [f["priority"] for f in findings] == sorted([f["priority"] for f in findings], reverse=True), "")
+
+text = director.brief(findings, "ar")
+check("brief lists the top finding with its number", "الإيراد نزل" in text, text)
+check("brief is capped at five lines", len(text.splitlines()) <= 6, str(len(text.splitlines())))
+
+one = director.brief(findings[:1], "ar")
+check("a single finding is worded in the singular", one.splitlines()[0].startswith("حاجة واحدة"), one.splitlines()[0])
+first_run = director.run(analysis, project_id="proj-director", org_id="org-1", lang="ar")
+second_run = director.run(analysis, project_id="proj-director", org_id="org-1", lang="ar")
+check("first run says it is the first", first_run["first_run"] is True, str(first_run["first_run"]))
+check("second run compares with the stored one", second_run["first_run"] is False, str(second_run["first_run"]))
+check("unchanged data raises no revenue alarm",
+      not any("الإيراد" in f["title"] for f in second_run["findings"]), str([f["title"] for f in second_run["findings"]]))
+check("the stored run comes back", director.latest("proj-director")["snapshot"]["rows"] == 10, "")
+check("decision is recorded", director.record_decision("risk", "dismissed") is True, "")
 
 print("== logout")
 service.logout(first.token)

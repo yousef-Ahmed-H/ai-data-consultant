@@ -39,7 +39,8 @@ from adc import (
     scenario as scenario_mod,
     summary as summary_mod,
 )
-from adc import orgs, plugins, service
+from adc import director, orgs, plugins, service
+from adc.pipeline import analyze  # noqa: E402
 from adc.textutil import human_money, human_number, human_pct
 
 APP_DIR = Path(__file__).resolve().parent
@@ -408,40 +409,6 @@ def block_card(kind: str, index: int, block, evidence_label: str) -> None:
 
 def section(title: str) -> None:
     st.markdown(f'<div class="section-title"><span></span>{html.escape(title)}</div>', unsafe_allow_html=True)
-
-
-def analyze(raw: bytes, filename: str, sheet: str | None, lang: str) -> dict:
-    frame, meta = ingest.read_table(raw, filename, sheet)
-    if len(frame) > 500_000:
-        raise ingest.ReadError(
-            "الملف أكبر من 500 ألف صف. النسخة التجريبية بتحلل لحد 500 ألف صف — قسّم الملف أو ارفع شهر واحد."
-            if lang == "ar" else
-            "The file has more than 500,000 rows. This demo handles up to 500,000 — split the file or upload one month."
-        )
-    cleaned = clean_mod.clean_frame(frame)
-    business, confidence, _reasons = detect.guess_business_type(cleaned.roles, list(cleaned.df.columns))
-    kpis = kpi_mod.compute(cleaned.df, cleaned.roles, business, confidence)
-    quality = profile.quality_report(cleaned, kpis, lang)
-    summary = summary_mod.build(kpis, quality, cleaned, lang)
-    forecast_obj = forecast_mod.build(cleaned.df, cleaned.roles, lang)
-    anomaly_list = anomaly_mod.detect(cleaned.df, cleaned.roles, lang)
-    alert_list = alert_mod.build(cleaned.df, cleaned.roles, kpis, anomaly_list, forecast_obj, quality, lang)
-    base_window, base_label = scenario_mod.window(cleaned.df, cleaned.roles, 30)
-    return {
-        "frame": cleaned.df,
-        "meta": meta,
-        "cleaned": cleaned,
-        "kpis": kpis,
-        "quality": quality,
-        "summary": summary,
-        "business": business,
-        "confidence": confidence,
-        "forecast": forecast_obj,
-        "anomalies": anomaly_list,
-        "alerts": alert_list,
-        "scenario_base": base_window,
-        "scenario_label": base_label,
-    }
 
 
 def quality_gauge(score: int, lang: str) -> go.Figure:
@@ -1026,7 +993,7 @@ def plugins_tab(analysis: dict, lang: str) -> None:
 
 # --- Phase 3: accounts + saved projects --------------------------------------
 
-PHASE = "Phase 3 · v2.14"
+PHASE = "Phase 3 · v2.15"
 COOKIE_NAME = "adc_session"
 
 T3 = {
@@ -1087,6 +1054,11 @@ T3 = {
         "save_branding": "احفظ العلامة",
         "branding_saved": "العلامة التجارية اتحفظت.",
         "storage_note": "الحسابات والمشاريع متخزنة في قاعدة بيانات على السيرفر، وبتفضل موجودة بعد إعادة التشغيل ومن أي جهاز تدخل منه.",
+        "director_run": "شغّل متابعة دلوقتي",
+        "director_title": "المتابعة",
+        "director_first": "دي أول متابعة: خزّنت لقطة الأرقام. المقارنة هتبدأ من المرة الجاية.",
+        "director_none": "لسه مفيش متابعة للمشروع ده.",
+        "director_note": "المتابعة بتقارن أرقام المشروع بآخر مرة اشتغلت، وبتقولك اللي اتغير. بتقترح ومش بتعدّل أي حاجة في بياناتك.",
     },
     "en": {
         "account": "Account",
@@ -1145,6 +1117,11 @@ T3 = {
         "save_branding": "Save branding",
         "branding_saved": "Branding saved.",
         "storage_note": "Accounts and projects live in a database on the server and stay there after a restart, from any device you sign in on.",
+        "director_run": "Run a check now",
+        "director_title": "Check-in",
+        "director_first": "First check-in: the numbers are stored as a baseline. Comparisons start next time.",
+        "director_none": "No check-in for this project yet.",
+        "director_note": "A check-in compares the project with its last run and says what changed. It suggests, and never edits your data.",
     },
 }
 
@@ -1510,8 +1487,30 @@ def projects_view(lang: str) -> None:
                 service.delete_project(session, project.id)
                 st.rerun()
 
+        last = director.latest(project.id)
+        if last and last.get("findings"):
+            lines = "<br>".join(html.escape(line) for line in director.brief(last["findings"], lang).splitlines())
+            st.markdown(f"<div class='meta'>🧭 {lines}</div>", unsafe_allow_html=True)
+        else:
+            st.markdown(f"<div class='meta'>🧭 {html.escape(T['director_none'])}</div>", unsafe_allow_html=True)
+        if st.button(T["director_run"], key=f"dir_{project.id}"):
+            try:
+                stored, raw = service.open_project(session, project.id, lang)
+            except (service.AuthError, service.ProjectError) as error:
+                st.error(error.message)
+            else:
+                with st.spinner(T["director_title"]):
+                    check_analysis = analyze(raw, stored.filename, stored.sheet, lang)
+                    outcome = director.run(check_analysis, project.id, session.org_id or "", lang)
+                if outcome["first_run"]:
+                    st.info(T["director_first"])
+                lines = "<br>".join(html.escape(line) for line in outcome["brief"].splitlines())
+                st.markdown(f"<div class='meta'>🧭 {lines}</div>", unsafe_allow_html=True)
+        st.markdown("<div style='height:6px'></div>", unsafe_allow_html=True)
+
     st.markdown(f"<div class='meta' style='margin-top:16px'>🔒 {html.escape(T['storage_note'])}</div>",
                 unsafe_allow_html=True)
+    st.markdown(f"<div class='meta'>🧭 {html.escape(T['director_note'])}</div>", unsafe_allow_html=True)
 
 
 def main() -> None:

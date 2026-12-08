@@ -1,0 +1,31 @@
+# TEMPLATE - copy this file to .github/workflows/director.yml to turn the daily check-in on.
+# It is not in .github/workflows/ here because the token that pushes this repo has no
+# `workflow` scope, so GitHub refuses a push that creates a workflow file.
+# One director pass a day over the saved projects.
+# Needs a repository secret named DATABASE_URL (the Postgres connection string).
+# Without that secret the job fails on purpose rather than pretending it ran.
+name: director
+
+on:
+  schedule:
+    - cron: "17 2 * * *"   # 02:17 UTC every day
+  workflow_dispatch: {}
+
+jobs:
+  check-in:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install pandas openpyxl numpy
+      - name: Run the director
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "DATABASE_URL secret is missing - add it in Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          python dev/director_run.py
